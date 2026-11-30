@@ -98,3 +98,26 @@ func TestContratoHTTP(t *testing.T) {
 		t.Fatalf("respuesta inválida: %s (%v)", created.Body, err)
 	}
 }
+
+func TestLimiteCuerpo(t *testing.T) {
+	for _, tc := range []struct {
+		method, path, body string
+		success            int
+	}{
+		{http.MethodPost, base, `{"nombre":"Reporte","contenido":{"titulo":"Muestra"}}`, http.StatusCreated},
+		{http.MethodPut, base + "/" + owner, `{"nombre":"Reporte","contenido":{"titulo":"Muestra"},"activo":true,"version_esperada":1}`, http.StatusOK},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			h := router(false)
+			atLimit := tc.body + strings.Repeat(" ", api.MaxBody-len(tc.body))
+			rejected := call(t, h, tc.method, tc.path, "editor", atLimit+" ", http.StatusRequestEntityTooLarge)
+			var problem api.Problema
+			if err := json.Unmarshal(rejected.Body.Bytes(), &problem); err != nil ||
+				rejected.Header().Get("Content-Type") != "application/problem+json" ||
+				problem.Status != http.StatusRequestEntityTooLarge || problem.Code != "payload_too_large" {
+				t.Fatalf("respuesta 413 inválida: %s (%v)", rejected.Body, err)
+			}
+			call(t, h, tc.method, tc.path, "editor", atLimit, tc.success)
+		})
+	}
+}

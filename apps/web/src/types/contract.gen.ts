@@ -197,6 +197,15 @@ export interface components {
                 "application/json": components["schemas"]["Plantilla"];
             };
         };
+        /** @description El cuerpo supera 1 MiB */
+        CuerpoDemasiadoGrande: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problema"];
+            };
+        };
         /** @description Error de la operación */
         Problema: {
             headers: {
@@ -275,6 +284,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Cuerpo JSON de hasta 1 MiB (1 048 576 bytes). */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Crear"];
@@ -282,6 +292,7 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["Plantilla"];
+            413: components["responses"]["CuerpoDemasiadoGrande"];
             default: components["responses"]["Problema"];
         };
     };
@@ -311,6 +322,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Cuerpo JSON de hasta 1 MiB (1 048 576 bytes). */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Actualizar"];
@@ -319,6 +331,7 @@ export interface operations {
         responses: {
             200: components["responses"]["Plantilla"];
             409: components["responses"]["Problema"];
+            413: components["responses"]["CuerpoDemasiadoGrande"];
             default: components["responses"]["Problema"];
         };
     };

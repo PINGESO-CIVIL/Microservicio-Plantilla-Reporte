@@ -26,6 +26,6 @@ go build ./...
 go test ./...
 ```
 
-El [contrato](contracts/openapi.yaml) declara permisos por operación. El cliente TypeScript y la tabla de rutas Go se generan desde ese archivo.
+El [contrato](contracts/openapi.yaml) declara permisos por operación. Las operaciones de creación y actualización aceptan cuerpos JSON de hasta 1 MiB. El cliente TypeScript y la tabla de rutas Go se generan desde ese archivo.
 
-Consulta [arquitectura y propiedad de datos](docs/arquitectura.md), [modos de falla](docs/modos-de-falla.md) y [entrega de hitos](docs/entrega.md). El [pipeline](../../actions/workflows/ci.yml) usa la dirección relativa del repositorio y conserva el enlace después del traspaso. El enlace definitivo de SonarQube queda pendiente de la URL del proyecto del curso.
+Consulta [arquitectura y propiedad de datos](docs/arquitectura.md), [modos de falla](docs/modos-de-falla.md) y [entrega de hitos](docs/entrega.md). El [pipeline](https://github.com/PINGESO-CIVIL/Microservicio-Plantilla-Reporte/actions/workflows/ci.yml) se ejecuta en el repositorio del curso. El enlace de SonarQube queda pendiente de la URL que asigne el curso.

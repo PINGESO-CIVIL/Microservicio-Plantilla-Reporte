@@ -12,12 +12,12 @@
     },
     "/api/v1/plantillas": {
       "get": { "operationId": "listarPlantillas", "tags": ["Plantillas"], "x-permiso": "plantillas:leer", "x-roles": ["lector", "editor", "administrador"], "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/Limit" }], "responses": { "200": { "description": "Listado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ListaPlantillas" } } } }, "default": { "$ref": "#/components/responses/Problema" } } },
-      "post": { "operationId": "crearPlantilla", "tags": ["Plantillas"], "x-permiso": "plantillas:operar", "x-roles": ["editor", "administrador"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Crear" } } } }, "responses": { "201": { "$ref": "#/components/responses/Plantilla" }, "default": { "$ref": "#/components/responses/Problema" } } }
+      "post": { "operationId": "crearPlantilla", "tags": ["Plantillas"], "x-permiso": "plantillas:operar", "x-roles": ["editor", "administrador"], "requestBody": { "description": "Cuerpo JSON de hasta 1 MiB (1 048 576 bytes).", "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Crear" } } } }, "responses": { "201": { "$ref": "#/components/responses/Plantilla" }, "413": { "$ref": "#/components/responses/CuerpoDemasiadoGrande" }, "default": { "$ref": "#/components/responses/Problema" } } }
     },
     "/api/v1/plantillas/{id}": {
       "parameters": [{ "$ref": "#/components/parameters/ID" }],
       "get": { "operationId": "obtenerPlantilla", "tags": ["Plantillas"], "x-permiso": "plantillas:leer", "x-roles": ["lector", "editor", "administrador"], "responses": { "200": { "$ref": "#/components/responses/Plantilla" }, "default": { "$ref": "#/components/responses/Problema" } } },
-      "put": { "operationId": "actualizarPlantilla", "tags": ["Plantillas"], "x-permiso": "plantillas:operar", "x-roles": ["editor", "administrador"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Actualizar" } } } }, "responses": { "200": { "$ref": "#/components/responses/Plantilla" }, "409": { "$ref": "#/components/responses/Problema" }, "default": { "$ref": "#/components/responses/Problema" } } },
+      "put": { "operationId": "actualizarPlantilla", "tags": ["Plantillas"], "x-permiso": "plantillas:operar", "x-roles": ["editor", "administrador"], "requestBody": { "description": "Cuerpo JSON de hasta 1 MiB (1 048 576 bytes).", "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Actualizar" } } } }, "responses": { "200": { "$ref": "#/components/responses/Plantilla" }, "409": { "$ref": "#/components/responses/Problema" }, "413": { "$ref": "#/components/responses/CuerpoDemasiadoGrande" }, "default": { "$ref": "#/components/responses/Problema" } } },
       "delete": { "operationId": "eliminarPlantilla", "tags": ["Plantillas"], "x-permiso": "plantillas:operar", "x-roles": ["editor", "administrador"], "responses": { "204": { "description": "Eliminada" }, "default": { "$ref": "#/components/responses/Problema" } } }
     },
     "/api/v1/plantillas/{id}/versiones": {
@@ -42,6 +42,7 @@
     "responses": {
       "Salud": { "description": "Servicio operativo", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Estado" } } } },
       "Plantilla": { "description": "Plantilla y versión actual", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Plantilla" } } } },
+      "CuerpoDemasiadoGrande": { "description": "El cuerpo supera 1 MiB", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problema" } } } },
       "Problema": { "description": "Error de la operación", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problema" } } } }
     },
     "schemas": {
