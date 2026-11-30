@@ -13,6 +13,7 @@ dist/
 bin/
 coverage/
 coverage.out
+*.cover
 *.test
 
 # Variables de entorno (conservar las plantillas)
