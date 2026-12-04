@@ -32,7 +32,7 @@ go build ./...
 go test ./...
 ```
 
-El [contrato](contracts/openapi.yaml) declara permisos por operación. El cliente TypeScript y la tabla de rutas Go se generan desde ese archivo.
+El [contrato](contracts/openapi.yaml) declara permisos por operación. Las operaciones de creación y actualización aceptan cuerpos JSON de hasta 1 MiB. El cliente TypeScript y la tabla de rutas Go se generan desde ese archivo.
 
 Regenera el repositorio SQL con `sqlc generate` (v1.29.0) desde la raíz. Usa el contenedor `migrate` para preparar una base exclusiva de pruebas. Con `TEST_DATABASE_URL` apuntando a esa base, ejecuta `bash scripts/e2e.sh` en Linux. Para una sola entrada de la matriz, usa `bash scripts/e2e.sh normal Pacific/Auckland` o `bash scripts/e2e.sh normal UTC`. El informe del binario se escribe en `coverage/e2e.cover`.
 

@@ -3,8 +3,9 @@
 | Falla | Protección | Verificación |
 | --- | --- | --- |
 | Cliente desalineado | Cliente y rutas generados del mismo contrato | `pnpm codegen` y `git diff --exit-code` |
-| Contrato incompatible | oasdiff contra main | Job calidad |
-| Entrada inválida | DTO, UUID, paginación, tipo de contenido y máximo 1 MiB | Enviar entrada inválida y constatar 400, 413 o 415 |
+| Contrato incompatible | oasdiff contra el contrato de `main` desde que exista esa base | Revisar el paso de contrato del job `calidad` |
+| Entrada inválida | DTO, UUID, paginación y tipo de contenido | Enviar entrada inválida y constatar 400 o 415 |
+| Cuerpo supera 1 MiB | Límite de tamaño en Go y Nginx, con respuesta 413 en `application/problem+json` | Ejecutar `go test ./internal/httpapi -run TestLimiteCuerpo` desde `apps/api` y comprobar la respuesta 413 también por el puerto del frontend |
 | Rol o propietario incorrecto | Roles del contrato y filtro de propietario | Enviar una escritura de lector o una consulta de otro usuario |
 | Dos ediciones tienen la misma versión esperada | PostgreSQL comprueba la versión al actualizar la fila en la misma transacción | E2E concurrente con resultado 200 y 409. La mutación aislada debe dar 200 y 200 y fallar |
 | Una escritura queda sin su evento de auditoría | Escritura, versión y evento comparten transacción | E2E confirma tres eventos con UUID, acción y fecha |
