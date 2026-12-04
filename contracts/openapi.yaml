@@ -46,6 +46,7 @@
     "responses": {
       "Salud": { "description": "Servicio operativo", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Estado" } } } },
       "Plantilla": { "description": "Plantilla y versión actual", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Plantilla" } } } },
+      "CuerpoDemasiadoGrande": { "description": "El cuerpo supera 1 MiB", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problema" } } } },
       "Problema": { "description": "Error de la operación", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problema" } } } }
     },
     "schemas": {
