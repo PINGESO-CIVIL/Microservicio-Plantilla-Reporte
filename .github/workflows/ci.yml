@@ -207,6 +207,13 @@ jobs:
           for image in plantillas-api:ci plantillas-web:ci plantillas-migrate:ci plantillas-postgres:ci; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
           done
+      - name: Trivy (secretos en imágenes)
+        shell: bash
+        run: |
+          for image in plantillas-api:ci plantillas-web:ci plantillas-migrate:ci plantillas-postgres:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+              image --image-src docker --scanners secret --image-config-scanners secret --exit-code 1 "$image"
+          done
       - name: SBOM CycloneDX del backend
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --format cyclonedx plantillas-api:ci > sbom.cdx.json
       - uses: actions/upload-artifact@v4
