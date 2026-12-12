@@ -25,15 +25,18 @@ export async function request<T>(
   const response = await fetch(`${ctx.baseUrl}${path}`, {
     method: init.method ?? "GET",
     credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(5000),
     headers: {
-      ...(ctx.token ? { Authorization: `Bearer ${ctx.token}` } : {}),
+      Accept: "application/json",
       ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   })
 
   if (!response.ok) {
+    if (response.status === 401) ctx.onUnauthorized?.()
     const body = (await response.json().catch(() => ({}))) as ErrorBody
     throw new ApiError(
       response.status,
@@ -49,7 +52,9 @@ export async function request<T>(
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 401) return "Inicia sesión para consultar las plantillas."
-    if (e.status === 403) return "Tu perfil no tiene permiso para esta acción."
+    if (e.status === 403) return "Tu cuenta no tiene permiso para esta acción."
+    if (e.status === 429) return "Demasiadas solicitudes. Intenta más tarde."
+    if (e.status === 503) return "El servicio no está disponible. Intenta más tarde."
     return e.message
   }
   if (e instanceof Error && e.name === "TimeoutError") return "La API no respondió a tiempo."

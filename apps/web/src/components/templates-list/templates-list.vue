@@ -2,7 +2,7 @@
 import { useTemplatesList } from "./use-templates-list"
 import type { ApiContext } from "@/types/template"
 
-const props = defineProps<{ context: ApiContext }>()
+const props = defineProps<{ context: ApiContext; canWrite: boolean }>()
 const emit = defineEmits<{
   edit: [id: string]
   versions: [id: string]
@@ -51,9 +51,9 @@ defineExpose({ refresh: () => load() })
           <td>{{ item.active ? "Activa" : "Inactiva" }}</td>
           <td>{{ new Date(item.updatedAt).toLocaleString("es-CL") }}</td>
           <td class="actions">
-            <button type="button" @click="emit('edit', item.id)">Editar</button>
+            <button v-if="canWrite" type="button" @click="emit('edit', item.id)">Editar</button>
             <button type="button" @click="emit('versions', item.id)">Versiones</button>
-            <button type="button" class="danger" @click="confirmDelete(item.id, item.name)">
+            <button v-if="canWrite" type="button" class="danger" @click="confirmDelete(item.id, item.name)">
               Eliminar
             </button>
           </td>
