@@ -10,7 +10,7 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-Vite dirige `/api` a `http://localhost:5100`. Para otra dirección, configura `BACKEND_URL` en el entorno de Vite.
+Vite dirige `/api` a `http://localhost:5100` para desarrollo aislado. Para otra dirección, configura `BACKEND_URL` en el entorno de Vite. Ese servidor no ofrece el login de Usuarios; para el flujo completo, usa Nginx HTTPS.
 
 ## Con Docker
 
@@ -20,11 +20,11 @@ Desde la raíz:
 docker compose up -d --build
 ```
 
-El frontend queda en `http://localhost:5101`. Nginx sirve la aplicación y dirige `/api` al backend.
+El frontend aislado queda en `http://localhost:5101`. Nginx sirve los recursos estáticos y dirige `/api/v1/` al backend. Este modo HTTP no acepta cookies de sesión ni sirve login; para usar la aplicación con Usuarios, levanta el modo HTTPS descrito abajo.
 
 ## Uso
 
-La aplicación usa la cookie de sesión emitida por la API en el mismo origen HTTPS. El integrador envía primero el JWT del proveedor como Bearer a `POST /api/v1/sesiones`. El perfil `lector` puede consultar sus recursos. Las escrituras intentadas por ese perfil muestran el 403 del backend.
+Ingresa desde la propia aplicación con la cuenta de Usuarios y Roles. El navegador envía la cookie canónica que emite Usuarios. Un usuario con permiso de lectura puede consultar sus recursos; la interfaz solo muestra edición para quien también tenga permiso de operación. La API sigue siendo la autoridad de permisos y ámbito.
 
 ## Estructura
 
