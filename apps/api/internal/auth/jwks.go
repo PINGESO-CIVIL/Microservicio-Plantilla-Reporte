@@ -21,13 +21,17 @@ import (
 var ErrInvalidToken = errors.New("token inválido")
 var ErrIdentityUnavailable = errors.New("proveedor de identidad no disponible")
 
-type JWT struct {
-	keys      *keySet
-	parser    *jwt.Parser
-	roleClaim string
+type providerClaims struct {
+	jwt.RegisteredClaims
+	Permissions []string `json:"permisos"`
 }
 
-func NewJWT(url, issuer, audience, roleClaim string) *JWT {
+type JWT struct {
+	keys   *keySet
+	parser *jwt.Parser
+}
+
+func NewJWT(url, issuer, audience string) *JWT {
 	return &JWT{
 		keys: &keySet{url: url, client: &http.Client{
 			Timeout:       5 * time.Second,
@@ -35,7 +39,6 @@ func NewJWT(url, issuer, audience, roleClaim string) *JWT {
 		}},
 		parser: jwt.NewParser(jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(issuer),
 			jwt.WithAudience(audience), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithLeeway(15*time.Second)),
-		roleClaim: roleClaim,
 	}
 }
 
@@ -43,7 +46,7 @@ func (a *JWT) Authenticate(ctx context.Context, raw string) (usuarios.UsuarioDTO
 	if len(raw) > 8192 {
 		return usuarios.UsuarioDTO{}, ErrInvalidToken
 	}
-	claims := jwt.MapClaims{}
+	claims := &providerClaims{}
 	token, err := a.parser.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
 		kid, _ := t.Header["kid"].(string)
 		if kid == "" || len(kid) > 128 {
@@ -54,15 +57,13 @@ func (a *JWT) Authenticate(ctx context.Context, raw string) (usuarios.UsuarioDTO
 	if errors.Is(err, ErrIdentityUnavailable) {
 		return usuarios.UsuarioDTO{}, ErrIdentityUnavailable
 	}
-	if err != nil || !token.Valid {
+	if err != nil || token == nil || !token.Valid {
 		return usuarios.UsuarioDTO{}, ErrInvalidToken
 	}
-	id, err := claims.GetSubject()
-	role, _ := claims[a.roleClaim].(string)
-	if err != nil || !api.UUIDPattern.MatchString(id) || role == "" {
+	if !api.UUIDPattern.MatchString(claims.Subject) {
 		return usuarios.UsuarioDTO{}, ErrInvalidToken
 	}
-	return usuarios.UsuarioDTO{ID: strings.ToLower(id), Perfil: role}, nil
+	return usuarios.UsuarioDTO{ID: strings.ToLower(claims.Subject), Permisos: claims.Permissions}, nil
 }
 
 type keySet struct {
