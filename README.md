@@ -15,7 +15,7 @@ Los puertos provisionales son API **5100** y frontend **5101**. Para asignar `51
 - Comprobaciones en `GET /healthz` y `GET /readyz`.
 - Hito 2 usa PostgreSQL. Compose aplica las migraciones en `migrate` antes de iniciar el backend.
 
-El proveedor de identidad emite el JWT. Para abrir una sesión web, envía ese JWT como Bearer a `POST /api/v1/sesiones` por el mismo origen HTTPS. La API emite la cookie `sesion` de host con `Path=/api`, `HttpOnly`, `Secure` y `SameSite=Lax`. Las integraciones y Swagger también pueden usar Bearer directamente. Configura `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE` y `AUTH_ROLE_CLAIM` con el proveedor real. El valor de desarrollo apunta a un JWKS local esperado en el puerto 5102. En producción usa `API_ENV=prod`, HTTPS y credenciales de PostgreSQL inyectadas por el entorno.
+Usuarios y Roles emite el JWT. Plantillas lo verifica con su JWKS y aplica los permisos firmados por operación. Configura `AUTH_JWKS_URL`, `AUTH_ISSUER` y `AUTH_AUDIENCE` según [la integración](docs/integracion-usuarios.md). Las integraciones y Swagger pueden usar Bearer. Para el navegador usa [el proxy HTTPS de origen único](apps/web/README.md), que conserva la cookie del proveedor sin entregar el JWT a JavaScript. En producción usa `API_ENV=prod`, HTTPS y credenciales de PostgreSQL inyectadas por el entorno.
 
 Para reintentar una creación o edición, envía el mismo `Idempotency-Key` y el mismo cuerpo en ambas peticiones. PostgreSQL conserva la primera respuesta exitosa en la transacción de negocio. Una clave del mismo actor y operación con otra petición produce 409. La cabecera es opcional para mantener compatibilidad con el Hito 1.
 
