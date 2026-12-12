@@ -36,7 +36,7 @@ func NewRouter(a auth.Authenticator, h *plantilla.Handler, ping func(context.Con
 		}
 		var endpoint http.Handler = validatePath(handler)
 		if op.Permission != "publico" {
-			endpoint = auth.Middleware(a, op.Roles, endpoint)
+			endpoint = auth.Middleware(a, op.Permission, name != "crearSesion", endpoint)
 		}
 		mux.Handle(op.Pattern, endpoint)
 		method, path, _ := strings.Cut(op.Pattern, " ")
