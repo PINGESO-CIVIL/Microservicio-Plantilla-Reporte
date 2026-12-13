@@ -47,7 +47,7 @@ export function useTemplatesList(context: () => ApiContext, limit = 10) {
   }
 
   watch(
-    () => [context().baseUrl, context().token],
+    () => context().baseUrl,
     () => load(1),
     { immediate: true },
   )
