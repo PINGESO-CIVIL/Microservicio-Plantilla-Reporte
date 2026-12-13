@@ -37,3 +37,17 @@ export function endpoint(name: keyof typeof operations, params: Record<string, s
   return { path, method: operation.method };
 }
 `);
+
+const usuarios = new URL("../contracts/externos/usuarios-roles.yaml", import.meta.url);
+const usuariosTypes = astToString(await openapiTS(usuarios));
+await writeFile(new URL("usuarios-roles.gen.ts", web), header + usuariosTypes + `
+type Method<P extends keyof paths> = {
+  [M in "get" | "post" | "delete"]: M extends keyof paths[P]
+    ? NonNullable<paths[P][M]> extends never ? never : M
+    : never
+}["get" | "post" | "delete"];
+
+export function usuariosEndpoint<P extends keyof paths>(path: P, method: Method<P>) {
+  return { path, method: method.toUpperCase() };
+}
+`);

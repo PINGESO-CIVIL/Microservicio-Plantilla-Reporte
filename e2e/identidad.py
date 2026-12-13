@@ -171,6 +171,16 @@ def browser_smoke(origin, credentials):
                 "la sesión web no es única o no conserva los atributos de seguridad",
             )
             EVIDENCE["navegador_login_y_listado"] = True
+            phase = "verificar trazabilidad del proxy HTTPS"
+            rid = "hito2-traza-prueba"
+            for path in ("/api/sesiones/actual", BASE):
+                reply = context.request.get(f"{origin}{path}", headers={"X-Request-Id": rid})
+                require(reply.status == 200 and reply.headers.get("x-request-id") == rid,
+                        "el servicio no devolvió el X-Request-Id de la solicitud")
+            EVIDENCE["trazabilidad_https_usuarios_y_plantillas"] = True
+            evidence_dir = Path("coverage/evidencia-web")
+            evidence_dir.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(evidence_dir / "01-sesion-y-plantillas.png"), full_page=True)
 
             phase = "renovar la sesión desde la interfaz"
             with page.expect_response(lambda r: r.url == f"{origin}/api/sesiones/actual/renovacion") as reply:
@@ -188,6 +198,7 @@ def browser_smoke(origin, credentials):
             require(not any(c["name"] == COOKIES for c in context.cookies(origin)), "cookie presente tras logout web")
             require(context.request.get(f"{origin}{BASE}").status == 401, "el navegador conserva acceso tras salir")
             EVIDENCE["navegador_logout_y_401"] = True
+            page.screenshot(path=str(evidence_dir / "02-sesion-cerrada.png"), full_page=True)
     except (PlaywrightError, AssertionError):
         # Los mensajes del navegador pueden contener datos introducidos en el formulario.
         raise SystemExit(f"Falló el smoke web al {phase}.") from None

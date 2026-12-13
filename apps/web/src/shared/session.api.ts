@@ -1,8 +1,12 @@
 import { ApiError, request } from "./http-client.api"
+import { usuariosEndpoint, type paths } from "../types/usuarios-roles.gen"
 
 const context = { baseUrl: "" }
-const sessionPath = "/api/sesiones"
-const currentPath = sessionPath + "/actual"
+const loginOp = usuariosEndpoint("/api/sesiones", "post")
+const currentOp = usuariosEndpoint("/api/sesiones/actual", "get")
+const renewOp = usuariosEndpoint("/api/sesiones/actual/renovacion", "post")
+const logoutOp = usuariosEndpoint("/api/sesiones/actual", "delete")
+type LoginBody = NonNullable<paths["/api/sesiones"]["post"]["requestBody"]>["content"]["application/json"]
 
 type AccountState = "activo" | "bloqueado" | "inactivo"
 export interface CurrentSession {
@@ -26,20 +30,21 @@ function snapshot(input: unknown): CurrentSession {
 }
 
 export async function login(correo: string, contrasena: string): Promise<CurrentSession> {
-  return snapshot(await request(context, sessionPath, { method: "POST", body: { correo, contrasena } }))
+  const body: LoginBody = { correo, contrasena }
+  return snapshot(await request(context, loginOp.path, { method: loginOp.method, body }))
 }
 
 export async function current(): Promise<CurrentSession> {
-  return snapshot(await request(context, currentPath))
+  return snapshot(await request(context, currentOp.path, { method: currentOp.method }))
 }
 
 export async function renew(): Promise<CurrentSession> {
-  await request(context, currentPath + "/renovacion", { method: "POST" })
+  await request(context, renewOp.path, { method: renewOp.method })
   return current()
 }
 
 export async function logout(): Promise<void> {
-  await request(context, currentPath, { method: "DELETE" })
+  await request(context, logoutOp.path, { method: logoutOp.method })
 }
 
 export function sessionError(error: unknown, loginAttempt = false): string {
