@@ -4,6 +4,7 @@ import http.client
 from http.cookies import SimpleCookie
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import ssl
@@ -148,15 +149,18 @@ def assert_audit(plantilla, owner):
 
 
 def browser_smoke(origin, credentials):
-    phase = "abrir la interfaz HTTPS"
+    phase = "iniciar Chromium"
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
+            # Compose publica la interfaz en 127.0.0.1, el certificado conserva localhost.
+            browser = playwright.chromium.launch(args=["--host-resolver-rules=MAP localhost 127.0.0.1"])
             # El certificado solo existe para este entorno efímero, no para producción.
             context = browser.new_context(ignore_https_errors=True)
             page = context.new_page()
             page.set_default_timeout(10_000)
-            page.goto(origin)
+            phase = "abrir la interfaz HTTPS"
+            document = page.goto(origin, wait_until="domcontentloaded", timeout=15_000)
+            require(document is not None and document.status == 200, "no se pudo abrir la interfaz HTTPS")
 
             phase = "iniciar sesión desde la interfaz"
             page.get_by_label("Correo").fill(credentials["correo"])
@@ -171,6 +175,19 @@ def browser_smoke(origin, credentials):
                 "la sesión web no es única o no conserva los atributos de seguridad",
             )
             EVIDENCE["navegador_login_y_listado"] = True
+            phase = "verificar trazabilidad del proxy HTTPS"
+            rid = "714e2f91-c728-4acd-8246-ee102e655649"
+            for path in ("/api/sesiones/actual", BASE):
+                reply = context.request.get(f"{origin}{path}", headers={"X-Request-Id": rid})
+                require(reply.status == 200 and reply.headers.get("x-request-id") == rid,
+                        "el servicio no devolvió el X-Request-Id de la solicitud")
+                automatic_id = context.request.get(f"{origin}{path}").headers.get("x-request-id")
+                require(automatic_id is not None and UUID(automatic_id).version == 4,
+                        "el proxy no generó un UUID de trazabilidad")
+            EVIDENCE["trazabilidad_https_usuarios_y_plantillas"] = True
+            evidence_dir = Path("coverage/evidencia-web")
+            evidence_dir.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(evidence_dir / "01-sesion-y-plantillas.png"), full_page=True)
 
             phase = "renovar la sesión desde la interfaz"
             with page.expect_response(lambda r: r.url == f"{origin}/api/sesiones/actual/renovacion") as reply:
@@ -188,9 +205,12 @@ def browser_smoke(origin, credentials):
             require(not any(c["name"] == COOKIES for c in context.cookies(origin)), "cookie presente tras logout web")
             require(context.request.get(f"{origin}{BASE}").status == 401, "el navegador conserva acceso tras salir")
             EVIDENCE["navegador_logout_y_401"] = True
-    except (PlaywrightError, AssertionError):
-        # Los mensajes del navegador pueden contener datos introducidos en el formulario.
-        raise SystemExit(f"Falló el smoke web al {phase}.") from None
+            page.screenshot(path=str(evidence_dir / "02-sesion-cerrada.png"), full_page=True)
+    except (PlaywrightError, AssertionError) as exc:
+        # No imprimir trazas ni formularios. Solo un código de red conocido, antes de introducir datos.
+        error_code = re.search(r"\bnet::ERR_[A-Z0-9_]+\b", str(exc)) if phase == "abrir la interfaz HTTPS" else None
+        suffix = f" ({error_code.group()})" if error_code else f" ({type(exc).__name__})"
+        raise SystemExit(f"Falló el smoke web al {phase}{suffix}.") from None
 
 
 def main():

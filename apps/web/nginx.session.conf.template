@@ -21,6 +21,16 @@ map $request_method $sesion_actual_required_origin {
   default $http_origin;
 }
 
+# Las APIs de ambos servicios aceptan el mismo identificador con forma de UUID.
+map $request_id $generated_trace_id {
+  "~^(?<rid_a>[0-9a-f]{8})(?<rid_b>[0-9a-f]{4})[0-9a-f](?<rid_c>[0-9a-f]{3})[0-9a-f](?<rid_d>[0-9a-f]{3})(?<rid_e>[0-9a-f]{12})$" "$rid_a-$rid_b-4$rid_c-8$rid_d-$rid_e";
+}
+
+map $http_x_request_id $trace_id {
+  "~*^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" $http_x_request_id;
+  default $generated_trace_id;
+}
+
 server {
   listen 443 ssl;
   ssl_certificate     /etc/nginx/tls/cert.pem;
@@ -72,6 +82,10 @@ server {
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Request-Id $trace_id;
+    proxy_connect_timeout 3s;
+    proxy_send_timeout 5s;
+    proxy_read_timeout 5s;
   }
 
   # No publica otras operaciones de Usuarios ni endpoints administrativos.
