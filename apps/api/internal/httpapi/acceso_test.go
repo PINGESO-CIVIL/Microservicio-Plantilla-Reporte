@@ -30,10 +30,13 @@ func (i identities) Authenticate(_ context.Context, token string) (usuarios.Usua
 
 func router(dev bool) http.Handler {
 	return NewRouter(identities{
-		"lector": {ID: owner, Perfil: "lector"},
-		"editor": {ID: owner, Perfil: "editor"},
-		"otro":   {ID: other, Perfil: "editor"},
-		"admin":  {ID: other, Perfil: "administrador"},
+		"lector":          {ID: owner, Permisos: []string{"plantillas:leer", "sesiones:crear"}},
+		"editor":          {ID: owner, Permisos: []string{"plantillas:leer", "plantillas:operar", "sesiones:crear"}},
+		"otro":            {ID: other, Permisos: []string{"plantillas:leer", "plantillas:operar", "sesiones:crear"}},
+		"admin":           {ID: other, Permisos: []string{"plantillas:leer", "plantillas:operar", "sesiones:crear", auth.PermissionAdmin}},
+		"sin_permiso":     {ID: other},
+		"solo_alcance":    {ID: other, Permisos: []string{auth.PermissionAdmin}},
+		"sin_intercambio": {ID: other, Permisos: []string{"plantillas:leer"}},
 	}, plantilla.NewHandler(plantilla.NewService(NewMockRepository())), func(context.Context) error { return nil }, dev)
 }
 
@@ -154,5 +157,44 @@ func TestLimiteCuerpo(t *testing.T) {
 			}
 			call(t, h, tc.method, tc.path, "editor", atLimit, tc.success)
 		})
+	}
+}
+
+func TestScopeRequiresOperationPermission(t *testing.T) {
+	h := router(false)
+	target := base + "/" + owner
+	const create = `{"nombre":"Reporte","contenido":{"titulo":"Muestra"}}`
+	for _, token := range []string{"sin_permiso", "solo_alcance"} {
+		call(t, h, "GET", base, token, "", 403)
+		call(t, h, "POST", base, token, create, 403)
+		call(t, h, "GET", target, token, "", 403)
+		call(t, h, "POST", "/api/v1/sesiones", token, "", 403)
+	}
+	call(t, h, "GET", base, "sin_intercambio", "", 200)
+	call(t, h, "GET", target, "sin_intercambio", "", 404)
+	call(t, h, "POST", "/api/v1/sesiones", "sin_intercambio", "", 403)
+}
+
+func TestExplicitBearerPrecedesSessionCookie(t *testing.T) {
+	h := router(false)
+	target := base + "/" + owner
+	for _, tc := range []struct {
+		bearer string
+		want   int
+	}{
+		{want: 200},
+		{bearer: "sin_permiso", want: 403},
+		{bearer: "invalid", want: 401},
+	} {
+		req := httptest.NewRequest("GET", target, nil)
+		req.AddCookie(&http.Cookie{Name: "sesion", Value: "admin"})
+		if tc.bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+tc.bearer)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("status=%d, want %d", rec.Code, tc.want)
+		}
 	}
 }

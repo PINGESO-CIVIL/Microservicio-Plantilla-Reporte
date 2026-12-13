@@ -11,17 +11,17 @@ import (
 )
 
 type Config struct {
-	HTTPAddr, Environment, Version       string
-	DatabaseURL                          string
-	DatabaseTimeout                      time.Duration
-	JWKSURL, Issuer, Audience, RoleClaim string
+	HTTPAddr, Environment, Version string
+	DatabaseURL                    string
+	DatabaseTimeout                time.Duration
+	JWKSURL, Issuer, Audience      string
 }
 
 func Load() (Config, error) {
 	c := Config{
 		HTTPAddr: value("HTTP_ADDR", ":8000"), Environment: value("API_ENV", "dev"), Version: value("APP_VERSION", "dev"),
 		DatabaseURL: value("DATABASE_URL", ""), JWKSURL: value("AUTH_JWKS_URL", ""),
-		Issuer: value("AUTH_ISSUER", ""), Audience: value("AUTH_AUDIENCE", ""), RoleClaim: value("AUTH_ROLE_CLAIM", "perfil"),
+		Issuer: value("AUTH_ISSUER", ""), Audience: value("AUTH_AUDIENCE", ""),
 	}
 	_, port, err := net.SplitHostPort(c.HTTPAddr)
 	n, portErr := strconv.Atoi(port)

@@ -19,19 +19,22 @@ func User(ctx context.Context) usuarios.UsuarioDTO {
 	return u
 }
 
+// PermissionAdmin grants scope across owners, not access to any operation by itself.
+const PermissionAdmin = "plantillas:administrar"
+
 func Scope(ctx context.Context) (string, bool) {
 	u := User(ctx)
-	return u.ID, u.Perfil == "administrador"
+	return u.ID, slices.Contains(u.Permisos, PermissionAdmin)
 }
 
 type Authenticator interface {
 	Authenticate(context.Context, string) (usuarios.UsuarioDTO, error)
 }
 
-func Middleware(authenticator Authenticator, roles []string, next http.Handler) http.Handler {
+func Middleware(authenticator Authenticator, permission string, allowCookie bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-		if r.Header.Get("Authorization") == "" {
+		if allowCookie && r.Header.Get("Authorization") == "" {
 			cookie, err := r.Cookie("sesion")
 			if err == nil {
 				if !sameOrigin(r) {
@@ -54,7 +57,7 @@ func Middleware(authenticator Authenticator, roles []string, next http.Handler) 
 			api.Error(w, 401, "unauthorized", "Token inválido o ausente")
 			return
 		}
-		if !slices.Contains(roles, user.Perfil) {
+		if permission == "" || !slices.Contains(user.Permisos, permission) {
 			api.Error(w, 403, "forbidden", "Permiso insuficiente")
 			return
 		}

@@ -44,7 +44,7 @@ func main() {
 		return pool.Ping(ctx)
 	}
 	repo := plantilla.NewPostgresRepository(pool)
-	verifier := auth.NewJWT(cfg.JWKSURL, cfg.Issuer, cfg.Audience, cfg.RoleClaim)
+	verifier := auth.NewJWT(cfg.JWKSURL, cfg.Issuer, cfg.Audience)
 	router := httpapi.NewRouter(verifier, plantilla.NewHandler(plantilla.NewService(repo)), ready, cfg.Environment == "dev")
 	if err := serve(cfg.HTTPAddr, httpapi.Observability(router, logger, cfg.Version)); err != nil {
 		logger.Error("servidor detenido")
