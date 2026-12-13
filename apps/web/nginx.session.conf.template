@@ -21,6 +21,11 @@ map $request_method $sesion_actual_required_origin {
   default $http_origin;
 }
 
+map $http_x_request_id $trace_id {
+  "~^[A-Za-z0-9_.-]{1,64}$" $http_x_request_id;
+  default $request_id;
+}
+
 server {
   listen 443 ssl;
   ssl_certificate     /etc/nginx/tls/cert.pem;
@@ -72,6 +77,10 @@ server {
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Request-Id $trace_id;
+    proxy_connect_timeout 3s;
+    proxy_send_timeout 5s;
+    proxy_read_timeout 5s;
   }
 
   # No publica otras operaciones de Usuarios ni endpoints administrativos.
