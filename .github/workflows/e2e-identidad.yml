@@ -1,0 +1,40 @@
+name: E2E con Usuarios y Roles
+
+on:
+  workflow_call:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  integracion-real:
+    name: Identidad real, PostgreSQL y navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar navegador de pruebas
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Probar el proveedor fijado contra Plantillas
+        run: bash scripts/e2e-identidad.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-identidad
+          path: coverage/e2e-identidad.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pantallazos-identidad
+          path: coverage/evidencia-web/*.png
+          if-no-files-found: error
