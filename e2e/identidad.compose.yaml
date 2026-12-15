@@ -1,0 +1,93 @@
+# Entorno exclusivamente de pruebas. Ningún PostgreSQL se publica al host.
+services:
+  usuarios-db:
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    environment:
+      POSTGRES_USER: usuario_e2e
+      POSTGRES_DB: usuario_e2e
+      POSTGRES_PASSWORD: ${IDENTITY_E2E_DB_PASSWORD:?Ejecuta scripts/e2e-identidad.sh}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "usuario_e2e", "-d", "usuario_e2e"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    tmpfs: [/var/lib/postgresql/data]
+    networks: [datos-usuarios]
+  usuarios-migrate:
+    build:
+      context: ${IDENTITY_E2E_SOURCE:?Falta el checkout fijado del proveedor}
+      dockerfile: apps/api/Dockerfile.migrate
+    environment:
+      DATABASE_URL: postgres://usuario_e2e:${IDENTITY_E2E_DB_PASSWORD}@usuarios-db:5432/usuario_e2e?sslmode=disable
+    depends_on:
+      usuarios-db:
+        condition: service_healthy
+    networks: [datos-usuarios]
+  usuarios:
+    build:
+      context: ${IDENTITY_E2E_SOURCE}
+      dockerfile: apps/api/Dockerfile
+    environment:
+      API_ENV: test
+      API_PORT: "8080"
+      DATABASE_URL: postgres://usuario_e2e:${IDENTITY_E2E_DB_PASSWORD}@usuarios-db:5432/usuario_e2e?sslmode=disable
+      FRONTEND_URL: https://localhost:${WEB_HTTPS_PORT}
+      TZ: UTC
+      JWT_EMISOR: pingeso-identidad
+      JWT_AUDIENCIA: pingeso
+      JWT_TTL: 1m
+      JWT_LLAVE_PRIVADA_ARCHIVO: /tmp/identidad-e2e.pem
+    volumes:
+      - ${IDENTITY_E2E_KEY:?Falta la llave efímera}:/tmp/identidad-e2e.pem:ro
+    ports:
+      - "127.0.0.1:${IDENTITY_E2E_PROVIDER_PORT}:8080"
+    depends_on:
+      usuarios-migrate:
+        condition: service_completed_successfully
+    networks: [datos-usuarios, web]
+  plantillas-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: plantilla_e2e
+      POSTGRES_DB: plantilla_e2e
+      POSTGRES_PASSWORD: ${IDENTITY_E2E_TEMPLATES_PASSWORD:?Ejecuta scripts/e2e-identidad.sh}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "plantilla_e2e", "-d", "plantilla_e2e"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    tmpfs: [/var/lib/postgresql/data]
+    networks: [datos-plantillas]
+  plantillas-migrate:
+    build:
+      context: .
+      dockerfile: db/migrate.Dockerfile
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://plantilla_e2e:${IDENTITY_E2E_TEMPLATES_PASSWORD}@plantillas-db:5432/plantilla_e2e?sslmode=disable
+    depends_on:
+      plantillas-db:
+        condition: service_healthy
+    networks: [datos-plantillas]
+  backend:
+    build: ./apps/api
+    environment:
+      API_ENV: dev
+      DATABASE_URL: postgres://plantilla_e2e:${IDENTITY_E2E_TEMPLATES_PASSWORD}@plantillas-db:5432/plantilla_e2e?sslmode=disable
+      AUTH_JWKS_URL: http://usuarios:8080/.well-known/jwks.json
+      AUTH_ISSUER: pingeso-identidad
+      AUTH_AUDIENCE: pingeso
+    ports:
+      - "127.0.0.1:${IDENTITY_E2E_TEMPLATES_PORT}:8000"
+    depends_on:
+      usuarios:
+        condition: service_started
+      plantillas-migrate:
+        condition: service_completed_successfully
+    networks: [datos-plantillas, web]
+networks:
+  datos-usuarios:
+    internal: true
+  datos-plantillas:
+    internal: true
+  web:
