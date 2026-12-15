@@ -1,0 +1,106 @@
+# Se carga solo en el modo HTTPS. La imagen de Nginx sustituye USUARIOS_UPSTREAM.
+# Solo aceptamos escrituras web con el Origin del mismo host/puerto HTTPS.
+map $request_method $plantillas_cookie_write {
+  default 1;
+  GET 0;
+  HEAD 0;
+}
+
+map "$plantillas_cookie_write:$cookie_sesion" $plantillas_required_origin {
+  "~^1:.+" "https://$http_host";
+  default $http_origin;
+}
+
+map $cookie_sesion $canonical_session_cookie {
+  "" "";
+  default "sesion=$cookie_sesion";
+}
+
+map $request_method $sesion_actual_required_origin {
+  DELETE "https://$http_host";
+  default $http_origin;
+}
+
+# Las APIs de ambos servicios aceptan el mismo identificador con forma de UUID.
+map $request_id $generated_trace_id {
+  "~^(?<rid_a>[0-9a-f]{8})(?<rid_b>[0-9a-f]{4})[0-9a-f](?<rid_c>[0-9a-f]{3})[0-9a-f](?<rid_d>[0-9a-f]{3})(?<rid_e>[0-9a-f]{12})$" "$rid_a-$rid_b-4$rid_c-8$rid_d-$rid_e";
+}
+
+map $http_x_request_id $trace_id {
+  "~*^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" $http_x_request_id;
+  default $generated_trace_id;
+}
+
+server {
+  listen 443 ssl;
+  ssl_certificate     /etc/nginx/tls/cert.pem;
+  ssl_certificate_key /etc/nginx/tls/key.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  root /usr/share/nginx/html;
+  index index.html;
+  access_log off;
+  error_log /dev/stderr crit;
+  resolver 127.0.0.11 ipv6=off valid=10s;
+  resolver_timeout 3s;
+  set $usuarios_upstream "${USUARIOS_UPSTREAM}";
+  set $sesion_origin "https://$http_host";
+
+  add_header Cache-Control "no-store" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "no-referrer" always;
+
+  location = /api/sesiones {
+    if ($request_method != POST) { return 405; }
+    if ($http_origin != $sesion_origin) { return 403; }
+    include /etc/nginx/includes/usuarios-sesion.conf;
+  }
+
+  location = /api/sesiones/actual {
+    if ($request_method !~ "^(GET|DELETE)$") { return 405; }
+    if ($http_origin != $sesion_actual_required_origin) { return 403; }
+    include /etc/nginx/includes/usuarios-sesion.conf;
+  }
+
+  location = /api/sesiones/actual/renovacion {
+    if ($request_method != POST) { return 405; }
+    if ($http_origin != $sesion_origin) { return 403; }
+    include /etc/nginx/includes/usuarios-sesion.conf;
+  }
+
+  # Compatibilidad entre servicios: directo a Plantillas, nunca por el proxy web.
+  location = /api/v1/sesiones { return 404; }
+  location ^~ /api/v1/sesiones/ { return 404; }
+
+  location ^~ /api/v1/ {
+    if ($http_origin != $plantillas_required_origin) { return 403; }
+    client_max_body_size 1m;
+    error_page 413 = @payload_too_large;
+    proxy_pass http://backend:8000;
+    proxy_hide_header Set-Cookie;
+    proxy_set_header Cookie $canonical_session_cookie;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Request-Id $trace_id;
+    proxy_connect_timeout 3s;
+    proxy_send_timeout 5s;
+    proxy_read_timeout 5s;
+  }
+
+  # No publica otras operaciones de Usuarios ni endpoints administrativos.
+  location ^~ /api/ { return 404; }
+  location ^~ /.well-known/ { return 404; }
+
+  location @identity_unavailable {
+    default_type application/problem+json;
+    return 503 '{"type":"about:blank","title":"Servicio no disponible","status":503,"code":"identity_unavailable","detail":"Proveedor de identidad no disponible"}';
+  }
+
+  location @payload_too_large {
+    default_type application/problem+json;
+    return 413 '{"type":"about:blank","title":"Request Entity Too Large","status":413,"code":"payload_too_large","detail":"Cuerpo excede 1 MiB"}';
+  }
+
+  location / { try_files $uri $uri/ /index.html; }
+}

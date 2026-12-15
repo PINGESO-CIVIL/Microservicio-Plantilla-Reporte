@@ -106,7 +106,7 @@ func start(t *testing.T, bin, db, issuer string) (server, func()) {
 	cmd := exec.Command(bin)
 	cmd.Env = append(os.Environ(), "HTTP_ADDR="+addr, "DATABASE_URL="+db, "DATABASE_TIMEOUT=2s",
 		"API_ENV=dev", "AUTH_JWKS_URL="+issuer+"/jwks", "AUTH_ISSUER="+issuer, "AUTH_AUDIENCE="+audience,
-		"AUTH_ROLE_CLAIM=perfil", "APP_VERSION=e2e")
+		"APP_VERSION=e2e")
 	capture := os.Getenv("E2E_COVERAGE_DIR")
 	if capture != "" {
 		cmd.Env = append(cmd.Env, "GOCOVERDIR="+capture)
@@ -179,8 +179,18 @@ func identity(t *testing.T) (string, func(string, string, string, time.Time) str
 	}))
 	t.Cleanup(idp.Close)
 	sign := func(id, role, aud string, exp time.Time) string {
+		var permisos []string
+		switch role {
+		case "lector":
+			permisos = []string{"plantillas:leer", "sesiones:crear"}
+		case "editor":
+			permisos = []string{"plantillas:leer", "plantillas:operar", "sesiones:crear"}
+		case "administrador":
+			permisos = []string{"plantillas:leer", "plantillas:operar", "sesiones:crear", "plantillas:administrar"}
+		}
 		token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-			"iss": idp.URL, "sub": id, "aud": aud, "exp": exp.Unix(), "perfil": role,
+			"iss": idp.URL, "sub": id, "aud": []string{aud}, "exp": exp.Unix(),
+			"roles": []string{role}, "permisos": permisos,
 		})
 		token.Header["kid"] = "e2e"
 		raw, err := token.SignedString(key)
