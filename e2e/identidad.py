@@ -159,7 +159,15 @@ def browser_smoke(origin, credentials):
             page = context.new_page()
             page.set_default_timeout(10_000)
             phase = "abrir la interfaz HTTPS"
-            document = page.goto(origin, wait_until="domcontentloaded", timeout=15_000)
+            # Chromium puede recibir un cambio de interfaz de red del runner.
+            # Reintentar solo el GET inicial, nunca el login ni las aserciones.
+            try:
+                document = page.goto(origin, wait_until="domcontentloaded", timeout=15_000)
+            except PlaywrightError as error:
+                if "net::ERR_NETWORK_CHANGED" not in str(error):
+                    raise
+                time.sleep(0.5)
+                document = page.goto(origin, wait_until="domcontentloaded", timeout=15_000)
             require(document is not None and document.status == 200, "no se pudo abrir la interfaz HTTPS")
 
             phase = "iniciar sesión desde la interfaz"
@@ -185,6 +193,15 @@ def browser_smoke(origin, credentials):
                 require(automatic_id is not None and UUID(automatic_id).version == 4,
                         "el proxy no generó un UUID de trazabilidad")
             EVIDENCE["trazabilidad_https_usuarios_y_plantillas"] = True
+            phase = "crear una plantilla desde la interfaz HTTPS"
+            name = "Plantilla creada desde la web"
+            page.get_by_role("button", name="Nueva plantilla", exact=True).click()
+            page.get_by_label("Nombre", exact=True).fill(name)
+            with page.expect_response(lambda r: r.url == f"{origin}{BASE}" and r.request.method == "POST") as reply:
+                page.get_by_role("button", name="Crear", exact=True).click()
+            require(reply.value.status == 201, "no se pudo crear la plantilla desde HTTPS")
+            expect(page.get_by_text(name, exact=True)).to_be_visible()
+            EVIDENCE["navegador_alta_https"] = True
             evidence_dir = Path("coverage/evidencia-web")
             evidence_dir.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(evidence_dir / "01-sesion-y-plantillas.png"), full_page=True)
