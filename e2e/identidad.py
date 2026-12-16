@@ -159,7 +159,15 @@ def browser_smoke(origin, credentials):
             page = context.new_page()
             page.set_default_timeout(10_000)
             phase = "abrir la interfaz HTTPS"
-            document = page.goto(origin, wait_until="domcontentloaded", timeout=15_000)
+            # Chromium puede recibir un cambio de interfaz de red del runner.
+            # Reintentar solo el GET inicial, nunca el login ni las aserciones.
+            try:
+                document = page.goto(origin, wait_until="domcontentloaded", timeout=15_000)
+            except PlaywrightError as error:
+                if "net::ERR_NETWORK_CHANGED" not in str(error):
+                    raise
+                time.sleep(0.5)
+                document = page.goto(origin, wait_until="domcontentloaded", timeout=15_000)
             require(document is not None and document.status == 200, "no se pudo abrir la interfaz HTTPS")
 
             phase = "iniciar sesión desde la interfaz"
