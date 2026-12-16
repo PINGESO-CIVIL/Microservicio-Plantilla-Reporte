@@ -7,7 +7,7 @@ services:
       POSTGRES_DB: usuario_e2e
       POSTGRES_PASSWORD: ${IDENTITY_E2E_DB_PASSWORD:?Ejecuta scripts/e2e-identidad.sh}
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "usuario_e2e", "-d", "usuario_e2e"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "usuario_e2e", "-d", "usuario_e2e"]
       interval: 2s
       timeout: 2s
       retries: 30
@@ -63,7 +63,7 @@ services:
       POSTGRES_DB: plantilla_e2e
       POSTGRES_PASSWORD: ${IDENTITY_E2E_TEMPLATES_PASSWORD:?Ejecuta scripts/e2e-identidad.sh}
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "plantilla_e2e", "-d", "plantilla_e2e"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "plantilla_e2e", "-d", "plantilla_e2e"]
       interval: 2s
       timeout: 2s
       retries: 30
