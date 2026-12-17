@@ -9,10 +9,6 @@ VALUES (sqlc.arg(plantilla_id), sqlc.arg(numero), sqlc.arg(nombre), sqlc.arg(des
         sqlc.arg(contenido), sqlc.arg(activo), sqlc.arg(autor_id))
 RETURNING *;
 
--- name: InsertAudit :exec
-INSERT INTO auditoria_plantillas (plantilla_id, actor_id, accion, version)
-VALUES (sqlc.arg(plantilla_id), sqlc.arg(actor_id), sqlc.arg(accion), sqlc.arg(version));
-
 -- name: GetPlantilla :one
 SELECT sqlc.embed(p), sqlc.embed(v)
 FROM plantillas p JOIN plantilla_versiones v ON v.plantilla_id = p.id AND v.numero = p.version_actual
