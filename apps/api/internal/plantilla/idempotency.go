@@ -56,6 +56,9 @@ func idempotentWrite(ctx context.Context, queries *q.Queries, actor pgtype.UUID,
 		decoder := json.NewDecoder(bytes.NewReader(prior.Respuesta))
 		decoder.UseNumber()
 		err = decoder.Decode(&out)
+		if err == nil {
+			markReplay(ctx)
+		}
 		return out, err
 	}
 	out, err := mutate(queries)

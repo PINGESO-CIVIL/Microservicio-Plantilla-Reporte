@@ -111,14 +111,16 @@ func (r *MockRepository) Update(_ context.Context, owner string, all bool, id st
 	return d.current, nil
 }
 
-func (r *MockRepository) Delete(_ context.Context, owner string, all bool, id string) error {
+func (r *MockRepository) Delete(_ context.Context, owner string, all bool, id string) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, err := r.accessible(owner, all, id); err != nil {
-		return err
+	d, err := r.accessible(owner, all, id)
+	if err != nil {
+		return 0, err
 	}
+	version := d.current.VersionActual
 	delete(r.data, id)
-	return nil
+	return version, nil
 }
 
 func (r *MockRepository) Versions(_ context.Context, owner string, all bool, id string, page, limit int) ([]VersionResponse, int64, error) {

@@ -8,6 +8,7 @@ node_modules/
 dist/
 .vite/
 *.tsbuildinfo
+certs/
 
 # Binarios y resultados de pruebas
 bin/

@@ -82,10 +82,19 @@ services:
       plantillas-db:
         condition: service_healthy
     networks: [datos-plantillas]
+  auditoria:
+    image: python:3.13-alpine
+    command: ["python", "-u", "/app/auditoria_fake.py"]
+    volumes:
+      - ./e2e/auditoria_fake.py:/app/auditoria_fake.py:ro
+    ports:
+      - "127.0.0.1:${IDENTITY_E2E_AUDITORIA_PORT}:8080"
+    networks: [web]
   backend:
     build: ./apps/api
     environment:
       API_ENV: dev
+      AUDITORIA_URL: http://auditoria:8080
       DATABASE_URL: postgres://plantilla_e2e:${IDENTITY_E2E_TEMPLATES_PASSWORD}@plantillas-db:5432/plantilla_e2e?sslmode=disable
       AUTH_JWKS_URL: http://usuarios:8080/.well-known/jwks.json
       AUTH_ISSUER: pingeso-identidad
@@ -94,6 +103,8 @@ services:
       - "127.0.0.1:${IDENTITY_E2E_TEMPLATES_PORT}:8000"
     depends_on:
       usuarios:
+        condition: service_started
+      auditoria:
         condition: service_started
       plantillas-migrate:
         condition: service_completed_successfully

@@ -22,7 +22,8 @@ type Repository interface {
 	List(context.Context, string, bool, int, int) ([]Response, int64, error)
 	Get(context.Context, string, bool, string) (Response, error)
 	Update(context.Context, string, bool, string, UpdateRequest, string) (Response, error)
-	Delete(context.Context, string, bool, string) error
+	// Delete devuelve el número de versión vigente al momento de la baja lógica.
+	Delete(context.Context, string, bool, string) (int, error)
 	Versions(context.Context, string, bool, string, int, int) ([]VersionResponse, int64, error)
 	Version(context.Context, string, bool, string, int) (VersionResponse, error)
 }
