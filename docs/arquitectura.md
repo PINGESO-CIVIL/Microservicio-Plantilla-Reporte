@@ -8,4 +8,12 @@ PostgreSQL almacena plantillas, versiones, auditoría y registros de idempotenci
 
 El dominio carece de montos, cupos, inventario y escrituras en otros servicios. La protección de concurrencia del recurso usa `version_esperada`.
 
-Se conserva la estructura `apps/api` y `apps/web` hasta cotejarla con la plantilla oficial. El código actual carece de integraciones de negocio salientes. El documento de componentes debe confirmar los consumidores, proveedores, nombre oficial y puertos.
+Se conserva la estructura `apps/api` y `apps/web` hasta cotejarla con la plantilla oficial.
+
+## Integración entre servicios (Hito 3)
+
+- **Proveedor:** Usuarios y Roles. La única llamada saliente es la descarga del JWKS. Pasa por `internal/saliente`, que registra `request_id`, `servicio_destino`, `ruta`, `estado` y `duracion_ms`. La descarga es compartida y no depende de la cancelación de la petición que la inicia.
+- **Consumidor:** Reportes (G1) lee plantillas con el JWT del usuario y el `X-Request-Id`. Plantillas conserva ese identificador si cumple `[A-Za-z0-9._-]{1,128}`, igual que Usuarios.
+- Plantillas no escribe en otros servicios, así que no necesita compensaciones. Sus escrituras aceptan `Idempotency-Key` para los reintentos de los consumidores.
+- `/readyz` depende solo de PostgreSQL.
+- El entorno integrado y sus versiones se describen en [integración del Hito 3](integracion-hito-3.md).
