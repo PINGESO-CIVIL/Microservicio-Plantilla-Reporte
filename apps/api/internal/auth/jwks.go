@@ -114,7 +114,10 @@ func (s *keySet) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 		s.fetching = active
 		s.mu.Unlock()
 
-		keys, err := s.fetch(ctx)
+		// La descarga es compartida por todas las peticiones que esperan en `active`: no puede
+		// depender de la cancelación de quien la inició. Conserva el X-Request-Id del contexto
+		// y queda acotada por el timeout del cliente (5 s).
+		keys, err := s.fetch(context.WithoutCancel(ctx))
 		s.mu.Lock()
 		s.lastFetch, s.lastFailed = time.Now(), err != nil
 		if err == nil {
