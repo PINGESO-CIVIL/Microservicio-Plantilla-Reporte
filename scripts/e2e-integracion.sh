@@ -35,7 +35,8 @@ if [[ "$PLANTILLAS_VERSION" == local ]]; then
 fi
 
 reportes_migrate="ghcr.io/pingeso-civil/reportes-migrate:$REPORTES_VERSION"
-if ! docker image inspect "$reportes_migrate" >/dev/null 2>&1 && ! docker pull -q "$reportes_migrate" >/dev/null 2>&1; then
+# Siempre se intenta descargar: una copia local construida antes no prueba que la imagen sea pública.
+if ! docker pull -q "$reportes_migrate" >/dev/null 2>&1; then
   if [[ "${REPORTES_MIGRATE_FALLBACK:-1}" != 1 ]]; then
     echo "::error::$reportes_migrate no es accesible (bloqueo de G1, ver docs/integracion-hito-3.md)" >&2
     exit 1
