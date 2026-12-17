@@ -10,5 +10,9 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": { target: process.env.BACKEND_URL ?? "http://localhost:5100" } },
   },
-  test: { environment: "jsdom" },
+  test: {
+    environment: "jsdom",
+    // Cobertura para SonarQube (sonar.javascript.lcov.reportPaths en la raíz del repositorio).
+    coverage: { provider: "v8", reporter: ["lcov", "text-summary"], reportsDirectory: "../../coverage/web" },
+  },
 })

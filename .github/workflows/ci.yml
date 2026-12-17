@@ -127,7 +127,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          npm test
+          npm run test:cobertura
       - run: docker compose config --quiet
       - uses: actions/download-artifact@v4
         with:
