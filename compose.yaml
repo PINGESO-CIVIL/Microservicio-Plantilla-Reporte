@@ -36,6 +36,8 @@ services:
       AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://host.docker.internal:5161/.well-known/jwks.json}
       AUTH_ISSUER: ${AUTH_ISSUER:-pingeso-identidad}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-pingeso}
+      AUDITORIA_URL: ${AUDITORIA_URL:-http://host.docker.internal:5180}
+      AUDITORIA_TIMEOUT: ${AUDITORIA_TIMEOUT:-5s}
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports:
       - "127.0.0.1:${API_PORT:-5100}:8000"

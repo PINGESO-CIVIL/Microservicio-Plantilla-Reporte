@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/example/microservicio-plantilla-reporte/internal/auditoria"
 	"github.com/example/microservicio-plantilla-reporte/internal/auth"
 	"github.com/example/microservicio-plantilla-reporte/internal/config"
 	"github.com/example/microservicio-plantilla-reporte/internal/httpapi"
@@ -45,8 +46,14 @@ func main() {
 	}
 	repo := plantilla.NewPostgresRepository(pool)
 	verifier := auth.NewJWT(cfg.JWKSURL, cfg.Issuer, cfg.Audience)
-	router := httpapi.NewRouter(verifier, plantilla.NewHandler(plantilla.NewService(repo)), ready, cfg.Environment == "dev")
-	if err := serve(cfg.HTTPAddr, httpapi.Observability(router, logger, cfg.Version)); err != nil {
+	audit := auditoria.NewClient(cfg.AuditoriaURL, cfg.AuditoriaTimeout, logger)
+	router := httpapi.NewRouter(verifier, plantilla.NewHandler(plantilla.NewService(repo).WithAuditor(audit)), ready, cfg.Environment == "dev")
+	err = serve(cfg.HTTPAddr, httpapi.Observability(router, logger, cfg.Version))
+	// Entrega los eventos pendientes antes de salir; cada envío ya está acotado por el timeout.
+	drain, cancel := context.WithTimeout(context.Background(), cfg.AuditoriaTimeout+time.Second)
+	_ = audit.Close(drain)
+	cancel()
+	if err != nil {
 		logger.Error("servidor detenido")
 		os.Exit(1)
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -33,7 +34,6 @@ func TestIdempotenciaPersistente(t *testing.T) {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
 		_, err := pool.Exec(cleanup, `DELETE FROM idempotencia_plantillas WHERE actor_id=$1;
-			DELETE FROM auditoria_plantillas WHERE actor_id=$1;
 			DELETE FROM plantilla_versiones WHERE autor_id=$1;
 			DELETE FROM plantillas WHERE propietario_id=$1`, pgx.QueryExecModeSimpleProtocol, actor)
 		if err != nil {
@@ -41,8 +41,9 @@ func TestIdempotenciaPersistente(t *testing.T) {
 		}
 	})
 	issuer, sign := identity(t)
+	fake := newAuditoria(t)
 	token := sign(actor, "editor", audience, time.Now().Add(time.Minute))
-	s, stop := start(t, bin, db, issuer)
+	s, stop := start(t, bin, db, issuer, fake.url)
 	session := s.request("POST", "/api/v1/sesiones", token, "", false).check(t, 204)
 	cookies := (&http.Response{Header: session.header}).Cookies()
 	if len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteLaxMode {
@@ -76,7 +77,7 @@ func TestIdempotenciaPersistente(t *testing.T) {
 	s.request("PUT", path, token, stale, false, updateKey).check(t, 409)
 	updated := s.request("PUT", path, token, update, false, updateKey).check(t, 200)
 	stop()
-	s, _ = start(t, bin, db, issuer)
+	s, _ = start(t, bin, db, issuer, fake.url)
 	if replay := s.request("PUT", path, token, update, false, updateKey).check(t, 200); !bytes.Equal(updated.body, replay.body) {
 		t.Fatal("actualización repetida no reprodujo la respuesta después del reinicio")
 	}
@@ -89,12 +90,25 @@ func TestIdempotenciaPersistente(t *testing.T) {
 	}{
 		{"SELECT count(*) FROM plantillas WHERE propietario_id=$1", 1},
 		{"SELECT count(*) FROM plantilla_versiones WHERE autor_id=$1", 2},
-		{"SELECT count(*) FROM auditoria_plantillas WHERE actor_id=$1", 2},
 		{"SELECT count(*) FROM idempotencia_plantillas WHERE actor_id=$1 AND respuesta IS NOT NULL", 2},
 	} {
 		var count int
 		if err := pool.QueryRow(ctx, check.sql, actor).Scan(&count); err != nil || count != check.want {
 			t.Fatalf("%s: resultado=%d, esperado=%d (%v)", check.sql, count, check.want, err)
 		}
+	}
+	// Auditoría recibe un evento por operación real. Las reproducciones idempotentes
+	// (creación concurrente repetida, reintentos tras reiniciar) no generan eventos nuevos.
+	want := []string{
+		"plantilla.actualizada:" + actor + ":2",
+		"plantilla.conflicto_version:" + actor + ":9",
+		"plantilla.creada:" + actor + ":1",
+	}
+	if got := fake.wait(t, len(want)); !slices.Equal(got, want) {
+		t.Fatalf("eventos en Auditoría = %v, esperados %v", got, want)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if got := fake.snapshot(); !slices.Equal(got, want) {
+		t.Fatalf("una reproducción idempotente emitió eventos extra: %v", got)
 	}
 }

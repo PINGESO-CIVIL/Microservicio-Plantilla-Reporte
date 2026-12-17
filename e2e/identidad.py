@@ -8,7 +8,6 @@ import re
 from pathlib import Path
 import secrets
 import ssl
-import subprocess
 import time
 from uuid import UUID
 
@@ -122,30 +121,35 @@ def claims_for_test(token):
 
 
 def assert_audit(plantilla, owner):
-    # plantilla y owner han pasado por UUID() antes de formar la consulta.
-    sql = (
-        "SELECT p.propietario_id, a.accion, a.actor_id, a.version, v.autor_id "
-        "FROM plantillas p JOIN auditoria_plantillas a ON a.plantilla_id=p.id "
-        "JOIN plantilla_versiones v ON v.plantilla_id=p.id AND v.numero=a.version "
-        f"WHERE p.id='{plantilla}' ORDER BY a.id"
-    )
-    result = subprocess.run(
-        ["docker", "compose", "-p", os.environ["IDENTITY_E2E_COMPOSE_PROJECT"],
-         "--project-directory", ".", "-f", "e2e/identidad.compose.yaml",
-         "-f", "compose.sesion-web.yaml", "exec", "-T", "plantillas-db",
-         "psql", "-U", "plantilla_e2e", "-d", "plantilla_e2e",
-         "-AXqtc", sql],
-        capture_output=True, text=True, timeout=15, check=False,
-    )
-    require(result.returncode == 0, "falló la consulta de auditoría de prueba")
+    # Plantillas no guarda auditoría: la envía a MS Auditoría (aquí, un servicio simulado).
+    port = int(os.environ["IDENTITY_E2E_AUDITORIA_PORT"])
+    wanted = [
+        ("plantilla.creada", 1),
+        ("plantilla.actualizada", 2),
+    ]
+    until = time.monotonic() + 10
+    while True:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request("GET", "/_recibidos")
+            events = json.loads(conn.getresponse().read())
+        finally:
+            conn.close()
+        mine = sorted(
+            (e["event_type"], e["metadata"]["version"])
+            for e in events
+            if e.get("metadata", {}).get("plantilla_id") == plantilla
+        )
+        if mine == sorted(wanted) or time.monotonic() > until:
+            break
+        time.sleep(0.25)
+    require(mine == sorted(wanted), "Auditoría no recibió los eventos creada y actualizada")
     require(
-        result.stdout.splitlines() == [
-            f"{owner}|crear|{owner}|1|{owner}",
-            f"{owner}|actualizar|{owner}|2|{owner}",
-        ],
-        "propietario o actor de auditoría no coincide con el UUID de identidad",
+        all(e["metadata"]["actor_id"] == owner and set(e["metadata"]) == {"plantilla_id", "version", "actor_id"}
+            for e in events if e["metadata"].get("plantilla_id") == plantilla),
+        "actor o metadata de los eventos no coincide con el UUID de identidad",
     )
-    EVIDENCE["propiedad_versiones_auditoria"] = True
+    EVIDENCE["eventos_auditoria_enviados"] = True
 
 
 def browser_smoke(origin, credentials):

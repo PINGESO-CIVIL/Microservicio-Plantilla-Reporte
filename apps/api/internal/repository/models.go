@@ -8,15 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type AuditoriaPlantillas struct {
-	ID          int64
-	PlantillaID pgtype.UUID
-	ActorID     pgtype.UUID
-	Accion      string
-	Version     int32
-	OcurridoAt  pgtype.Timestamptz
-}
-
 type IdempotenciaPlantillas struct {
 	ActorID       pgtype.UUID
 	Operacion     string

@@ -148,28 +148,6 @@ func (q *Queries) GetVersion(ctx context.Context, arg GetVersionParams) (Plantil
 	return i, err
 }
 
-const insertAudit = `-- name: InsertAudit :exec
-INSERT INTO auditoria_plantillas (plantilla_id, actor_id, accion, version)
-VALUES ($1, $2, $3, $4)
-`
-
-type InsertAuditParams struct {
-	PlantillaID pgtype.UUID
-	ActorID     pgtype.UUID
-	Accion      string
-	Version     int32
-}
-
-func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error {
-	_, err := q.db.Exec(ctx, insertAudit,
-		arg.PlantillaID,
-		arg.ActorID,
-		arg.Accion,
-		arg.Version,
-	)
-	return err
-}
-
 const insertPlantilla = `-- name: InsertPlantilla :one
 INSERT INTO plantillas (id, propietario_id, version_actual)
 VALUES ($1, $2, 1)

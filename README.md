@@ -13,6 +13,7 @@ Los puertos provisionales son API **5100** y frontend **5101**. Para asignar `51
 - Frontend en http://localhost:5101.
 - API interactiva en http://localhost:5100/api/docs con `API_ENV=dev`.
 - Comprobaciones en `GET /healthz` y `GET /readyz`.
+- La auditoría no se guarda en este servicio: se envía a MS Auditoría (`AUDITORIA_URL`, local `http://localhost:5180`). Ver [integración con Auditoría](docs/integracion-auditoria.md).
 - Hito 2 usa PostgreSQL. Compose aplica las migraciones en `migrate` antes de iniciar el backend.
 
 Usuarios y Roles emite el JWT. Plantillas lo verifica con su JWKS y aplica los permisos firmados por operación. Configura `AUTH_JWKS_URL`, `AUTH_ISSUER` y `AUTH_AUDIENCE` según [la integración](docs/integracion-usuarios.md). Las integraciones y Swagger pueden usar Bearer. Para el navegador usa [el proxy HTTPS de origen único](apps/web/README.md), que conserva la cookie del proveedor sin entregar el JWT a JavaScript. En producción usa `API_ENV=prod`, HTTPS y credenciales de PostgreSQL inyectadas por el entorno.

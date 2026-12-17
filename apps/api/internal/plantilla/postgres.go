@@ -35,7 +35,7 @@ func (r *PostgresRepository) Create(ctx context.Context, owner string, in Create
 		if err != nil {
 			return Response{}, err
 		}
-		return writeVersion(ctx, queries, p, actor, in, "crear")
+		return writeVersion(ctx, queries, p, actor, in)
 	})
 }
 
@@ -90,20 +90,16 @@ func (r *PostgresRepository) Update(ctx context.Context, owner string, all bool,
 		if err != nil {
 			return Response{}, err
 		}
-		return writeVersion(ctx, queries, p, actor, in.CreateRequest, "actualizar")
+		return writeVersion(ctx, queries, p, actor, in.CreateRequest)
 	})
 }
 
-func (r *PostgresRepository) Delete(ctx context.Context, owner string, all bool, id string) error {
-	actor, target := uuid(owner), uuid(id)
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		queries := r.query.WithTx(tx)
-		p, err := queries.SoftDelete(ctx, q.SoftDeleteParams{ID: target, ActorID: actor, VerTodas: all})
-		if err != nil {
-			return missing(err)
-		}
-		return audit(ctx, queries, p, actor, "eliminar")
-	})
+func (r *PostgresRepository) Delete(ctx context.Context, owner string, all bool, id string) (int, error) {
+	p, err := r.query.SoftDelete(ctx, q.SoftDeleteParams{ID: uuid(id), ActorID: uuid(owner), VerTodas: all})
+	if err != nil {
+		return 0, missing(err)
+	}
+	return int(p.VersionActual), nil
 }
 
 func (r *PostgresRepository) Versions(ctx context.Context, owner string, all bool, id string, page, limit int) (out []VersionResponse, total int64, err error) {
@@ -139,7 +135,7 @@ func (r *PostgresRepository) Version(ctx context.Context, owner string, all bool
 	return versionResponse(v)
 }
 
-func writeVersion(ctx context.Context, queries *q.Queries, p q.Plantillas, actor pgtype.UUID, in CreateRequest, action string) (Response, error) {
+func writeVersion(ctx context.Context, queries *q.Queries, p q.Plantillas, actor pgtype.UUID, in CreateRequest) (Response, error) {
 	content, err := json.Marshal(in.Contenido)
 	if err != nil {
 		return Response{}, fmt.Errorf("%w: contenido inválido", ErrValidation)
@@ -155,14 +151,7 @@ func writeVersion(ctx context.Context, queries *q.Queries, p q.Plantillas, actor
 		}
 		return Response{}, err
 	}
-	if err := audit(ctx, queries, p, actor, action); err != nil {
-		return Response{}, err
-	}
 	return templateResponse(p, v)
-}
-
-func audit(ctx context.Context, queries *q.Queries, p q.Plantillas, actor pgtype.UUID, action string) error {
-	return queries.InsertAudit(ctx, q.InsertAuditParams{PlantillaID: p.ID, ActorID: actor, Accion: action, Version: p.VersionActual})
 }
 
 func templateResponse(p q.Plantillas, v q.PlantillaVersiones) (Response, error) {
