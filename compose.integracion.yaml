@@ -1,0 +1,188 @@
+# Entorno integrado del Hito 3: Usuarios y Roles → Reportes (G1) → Plantillas (G3).
+#
+# Todos los servicios de backend se levantan desde imágenes publicadas en GHCR, fijadas por
+# versión. No se compila código de otros grupos. El único build es el frontend propio
+# (apps/web), igual que hace Usuarios y Roles con el suyo.
+#
+# Cada servicio tiene su PostgreSQL y sus migraciones, en una red interna propia: ninguna API
+# alcanza la base de otro servicio. Los datos de prueba se siembran por las APIs de cada dueño
+# con `python3 e2e/integracion.py seed`.
+#
+# Preparación, una sola vez (la llave firma los JWT de Usuarios y no se sube a Git):
+#   mkdir -p .secretos
+#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out .secretos/jwt.pem
+#
+# Levantar:  docker compose -f compose.integracion.yaml up -d
+# Sembrar:   python3 e2e/integracion.py seed
+# E2E:       bash scripts/e2e-integracion.sh
+# Detener:   docker compose -f compose.integracion.yaml down -v
+#
+# Versiones (ver docs/releases/hito-3.md y contracts/externos/VERSIONES.md):
+#   PLANTILLAS_VERSION      tag de ghcr.io/pingeso-civil/plantillas-{api,migrate} (hito-3 o SHA)
+#   USUARIOS_ROLES_VERSION  tag de ghcr.io/pingeso-civil/usuarios-roles-{api,migrate}
+#   REPORTES_VERSION        tag de ghcr.io/pingeso-civil/reportes-{api,migrate}
+
+name: plantillas-integracion
+
+x-postgres: &postgres
+  image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+  tmpfs: [/var/lib/postgresql/data]
+  restart: "no"
+
+services:
+  # ── Usuarios y Roles: emite los JWT y publica el JWKS ────────────────────────────────
+  usuarios-roles-db:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: usuarios_roles
+      POSTGRES_DB: usuarios_roles
+      POSTGRES_PASSWORD: ${INTEGRACION_DB_PASSWORD:-integracion-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U usuarios_roles -d usuarios_roles"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [datos-usuarios]
+
+  usuarios-roles-migrate:
+    image: ghcr.io/pingeso-civil/usuarios-roles-migrate:${USUARIOS_ROLES_VERSION:-7ff3f26}
+    environment:
+      DATABASE_URL: postgres://usuarios_roles:${INTEGRACION_DB_PASSWORD:-integracion-local}@usuarios-roles-db:5432/usuarios_roles?sslmode=disable
+    depends_on:
+      usuarios-roles-db:
+        condition: service_healthy
+    restart: "no"
+    networks: [datos-usuarios]
+
+  usuarios-roles-api:
+    image: ghcr.io/pingeso-civil/usuarios-roles-api:${USUARIOS_ROLES_VERSION:-7ff3f26}
+    environment:
+      API_PORT: "8080"
+      # test: login real con las cuentas de prueba del proveedor y sin POST /api/dev/tokens.
+      API_ENV: test
+      DATABASE_URL: postgres://usuarios_roles:${INTEGRACION_DB_PASSWORD:-integracion-local}@usuarios-roles-db:5432/usuarios_roles?sslmode=disable
+      FRONTEND_URL: http://localhost:5101
+      TZ: UTC
+      JWT_EMISOR: pingeso-identidad
+      JWT_AUDIENCIA: pingeso
+      JWT_TTL: 15m
+      JWT_LLAVE_PRIVADA_ARCHIVO: /run/secrets/jwt
+    secrets: [jwt]
+    ports:
+      - "127.0.0.1:${USUARIOS_PORT:-5161}:8080"
+    depends_on:
+      usuarios-roles-migrate:
+        condition: service_completed_successfully
+    networks: [datos-usuarios, servicios]
+
+  # ── Plantillas (este servicio) ───────────────────────────────────────────────────────
+  plantillas-db:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: plantillas
+      POSTGRES_DB: plantillas
+      POSTGRES_PASSWORD: ${INTEGRACION_DB_PASSWORD:-integracion-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plantillas -d plantillas"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [datos-plantillas]
+
+  plantillas-migrate:
+    image: ghcr.io/pingeso-civil/plantillas-migrate:${PLANTILLAS_VERSION:-hito-3}
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://plantillas:${INTEGRACION_DB_PASSWORD:-integracion-local}@plantillas-db:5432/plantillas?sslmode=disable
+    depends_on:
+      plantillas-db:
+        condition: service_healthy
+    restart: "no"
+    networks: [datos-plantillas]
+
+  plantillas-api:
+    image: ghcr.io/pingeso-civil/plantillas-api:${PLANTILLAS_VERSION:-hito-3}
+    environment:
+      # dev permite AUTH_JWKS_URL por HTTP dentro de la red de Compose. En producción: prod + HTTPS.
+      API_ENV: dev
+      APP_VERSION: ${PLANTILLAS_VERSION:-hito-3}
+      DATABASE_URL: postgres://plantillas:${INTEGRACION_DB_PASSWORD:-integracion-local}@plantillas-db:5432/plantillas?sslmode=disable
+      DATABASE_TIMEOUT: 5s
+      AUTH_JWKS_URL: http://usuarios-roles-api:8080/.well-known/jwks.json
+      AUTH_ISSUER: pingeso-identidad
+      AUTH_AUDIENCE: pingeso
+    ports:
+      - "127.0.0.1:${PLANTILLAS_PORT:-5100}:8000"
+    depends_on:
+      plantillas-migrate:
+        condition: service_completed_successfully
+    networks:
+      datos-plantillas: {}
+      servicios:
+        # El nginx del frontend propio resuelve la API como "backend".
+        aliases: [backend]
+
+  plantillas-web:
+    build: ./apps/web
+    ports:
+      - "127.0.0.1:${PLANTILLAS_WEB_PORT:-5101}:80"
+    depends_on: [plantillas-api]
+    networks: [servicios]
+
+  # ── Reportes (G1): consume Plantillas por PLANTILLAS_URL ─────────────────────────────
+  reportes-db:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: reportes
+      POSTGRES_DB: reportes
+      POSTGRES_PASSWORD: ${INTEGRACION_DB_PASSWORD:-integracion-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reportes -d reportes"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [datos-reportes]
+
+  reportes-migrate:
+    # Bloqueo G1: esta imagen todavía no es pública en GHCR (403). Ver docs/integracion-hito-3.md.
+    image: ghcr.io/pingeso-civil/reportes-migrate:${REPORTES_VERSION:-ad635e8e9878933fb077eb1119d9a4c5e2eba501}
+    environment:
+      DATABASE_URL: postgres://reportes:${INTEGRACION_DB_PASSWORD:-integracion-local}@reportes-db:5432/reportes?sslmode=disable
+    depends_on:
+      reportes-db:
+        condition: service_healthy
+    restart: "no"
+    networks: [datos-reportes]
+
+  reportes-api:
+    image: ghcr.io/pingeso-civil/reportes-api:${REPORTES_VERSION:-ad635e8e9878933fb077eb1119d9a4c5e2eba501}
+    environment:
+      API_PORT: "8080"
+      API_ENV: test
+      TZ: UTC
+      DATABASE_URL: postgres://reportes:${INTEGRACION_DB_PASSWORD:-integracion-local}@reportes-db:5432/reportes?sslmode=disable
+      FRONTEND_URL: http://localhost:5110
+      AUTH_JWKS_URL: http://usuarios-roles-api:8080/.well-known/jwks.json
+      PLANTILLAS_URL: http://plantillas-api:8000
+      # Gestor de Información (G2) no participa en este flujo: los datos van en la solicitud.
+      # Reportes exige la variable al arrancar; sin G2 cualquier origen.lote_id falla con 502.
+      GESTOR_INFORMACION_URL: http://gestor-informacion.no-integrado.invalid:8080
+    ports:
+      - "127.0.0.1:${REPORTES_PORT:-5111}:8080"
+    depends_on:
+      reportes-migrate:
+        condition: service_completed_successfully
+    networks: [datos-reportes, servicios]
+
+secrets:
+  jwt:
+    file: ./.secretos/jwt.pem
+
+networks:
+  servicios: {}
+  datos-usuarios:
+    internal: true
+  datos-plantillas:
+    internal: true
+  datos-reportes:
+    internal: true
