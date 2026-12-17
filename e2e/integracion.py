@@ -4,8 +4,9 @@ Uso (con compose.integracion.yaml levantado; lo orquesta scripts/e2e-integracion
     python3 e2e/integracion.py seed   # siembra roles, usuarios y una plantilla por las APIs
     python3 e2e/integracion.py e2e    # flujo, fallas de proveedor, trazabilidad y golden
 
-Solo usa la biblioteca estándar. No lee ni escribe bases ajenas: todo pasa por las APIs de
-cada dueño. La evidencia no guarda tokens, contraseñas ni cuerpos de error.
+Dependencias: e2e/requirements-integracion.txt (PyYAML y jsonschema, para validar las
+respuestas reales contra los contratos). No lee ni escribe bases ajenas: todo pasa por las
+APIs de cada dueño. La evidencia no guarda tokens, contraseñas ni cuerpos de error.
 """
 import http.client
 import json
@@ -16,6 +17,9 @@ import time
 from http.cookies import SimpleCookie
 from pathlib import Path
 from uuid import UUID
+
+import jsonschema
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "compose.integracion.yaml")]
@@ -48,6 +52,27 @@ PLANTILLA = {
     },
 }
 FILAS = [{"codigo": "DOC-001", "estado": "Aprobado"}, {"codigo": "DOC-002", "estado": "Pendiente"}]
+
+
+CONTRATOS = {
+    "usuarios-roles": ROOT / "contracts" / "externos" / "usuarios-roles.yaml",
+    "plantillas": ROOT / "contracts" / "openapi.yaml",
+}
+
+
+def conforms(contract, path, method, status, body):
+    """Valida un cuerpo JSON real contra el schema de respuesta del contrato publicado."""
+    spec = yaml.safe_load(CONTRATOS[contract].read_text(encoding="utf-8"))
+    response = spec["paths"][path][method]["responses"][str(status)]
+    if "$ref" in response:
+        response = spec["components"]["responses"][response["$ref"].rsplit("/", 1)[-1]]
+    schema = {**response["content"]["application/json"]["schema"], "components": spec["components"]}
+    try:
+        jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(body)
+    except jsonschema.ValidationError as error:
+        path_text = "/".join(str(p) for p in error.absolute_path) or "(raíz)"
+        fail(f"respuesta fuera de contrato ({contract} {method.upper()} {path} {status}) en {path_text}: {error.message}")
+    return True
 
 
 def fail(message):
@@ -126,6 +151,7 @@ def json_lines(text):
 def login(credentials, name):
     code, headers, data, _ = request(USUARIOS, "POST", "/api/sesiones", body=credentials)
     require(code == 200, f"{name}: login HTTP {code}")
+    conforms("usuarios-roles", "/api/sesiones", "post", 200, as_json(data))
     cookie = SimpleCookie()
     for line in headers.get_all("Set-Cookie") or []:
         cookie.load(line)
@@ -221,6 +247,16 @@ def e2e():
 
     # 2. Escritura idempotente en Plantillas: el reintento con la misma clave no duplica.
     first_code, template_id = create_template(token, CLAVE_IDEMPOTENCIA)
+
+    # Prueba de contrato: las respuestas reales cumplen los OpenAPI publicados. JWKS y login
+    # son lo que Plantillas consume de Usuarios; GET plantilla es lo que Reportes consume de nosotros.
+    _, jwks = expect(USUARIOS, "GET", "/.well-known/jwks.json", 200, "JWKS de Usuarios")
+    _, detail = expect(PLANTILLAS, "GET", f"/api/v1/plantillas/{template_id}", 200, "plantilla creada", bearer=token)
+    result["contrato"] = {
+        "usuarios_jwks": conforms("usuarios-roles", "/.well-known/jwks.json", "get", 200, as_json(jwks)),
+        "usuarios_login": True,  # validado en cada login()
+        "plantillas_obtener": conforms("plantillas", "/api/v1/plantillas/{id}", "get", 200, as_json(detail)),
+    }
     retry_key = None if MUTACION == "sin-idempotencia" else CLAVE_IDEMPOTENCIA
     retry_code, retry_id = create_template(token, retry_key)
     total = total_templates(token)

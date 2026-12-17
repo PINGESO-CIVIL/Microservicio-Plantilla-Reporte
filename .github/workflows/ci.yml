@@ -304,6 +304,10 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install -r e2e/requirements-integracion.txt
       - name: Flujo Usuarios → Reportes → Plantillas contra el golden
         run: bash scripts/e2e-integracion.sh
       - name: El E2E falla sin Idempotency-Key en el reintento
