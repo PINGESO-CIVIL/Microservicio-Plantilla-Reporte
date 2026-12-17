@@ -168,10 +168,10 @@ def ensure_role(admin, name, permissions):
     if code == 201:
         return str(UUID(as_json(data)["id"]))
     require(code == 409, f"crear rol {name}: HTTP {code}")
-    _, data = expect(USUARIOS, "GET", "/api/roles?limit=100", 200, "listar roles", bearer=admin)
+    _, data = expect(USUARIOS, "GET", "/api/roles", 200, "listar roles", bearer=admin)
     listing = as_json(data)
-    items = listing.get("data", listing) if isinstance(listing, dict) else listing
-    for role in items:
+    conforms("usuarios-roles", "/api/roles", "get", 200, listing)
+    for role in listing.get("datos") or []:
         if role.get("nombre") == name:
             return str(UUID(role["id"]))
     fail(f"el rol {name} existe pero no aparece en el listado")
