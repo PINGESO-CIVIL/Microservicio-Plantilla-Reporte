@@ -3,6 +3,11 @@
     "plantillas_sin_token": 401,
     "plantillas_sin_permiso_directo": 403
   },
+  "contrato": {
+    "usuarios_jwks": true,
+    "usuarios_login": true,
+    "plantillas_obtener": true
+  },
   "idempotencia": {
     "creacion": 201,
     "reintento": 201,
