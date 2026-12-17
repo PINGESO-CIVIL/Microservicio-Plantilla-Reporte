@@ -1,0 +1,27 @@
+# Versiones de los contratos externos
+
+Los archivos de esta carpeta se copian **sin editar** desde la release del proveedor, así que la
+versión se anota aquí y no en el encabezado del YAML. Al actualizar una copia, cambia esta tabla,
+regenera el cliente con `pnpm codegen` y confirma `git diff --exit-code` en el mismo PR.
+
+| Archivo | Proveedor | Release | Versión `info.version` | Commit del tag | `git hash-object` |
+| --- | --- | --- | --- | --- | --- |
+| [`usuarios-roles.yaml`](usuarios-roles.yaml) | [PINGESO-CIVIL/usuarios-roles](https://github.com/PINGESO-CIVIL/usuarios-roles) | [`hito-2`](https://github.com/PINGESO-CIVIL/usuarios-roles/releases/tag/hito-2) | 0.2.0 | `cc3715d4c3d4ddc38ae3b56e46293edcdd858606` | `75107f6b6e56ab00504e8fbad5ee2b7c773306d6` |
+
+Verificación del 17/12/2026: el contenido es idéntico al asset `openapi.yaml` de esa release y al
+`contracts/openapi.yaml` del `main` del proveedor (sin diferencias al normalizar fin de línea).
+
+## Cliente generado
+
+| Contrato | Cliente | Cómo se genera |
+| --- | --- | --- |
+| `usuarios-roles.yaml` | `apps/web/src/types/usuarios-roles.gen.ts` | `pnpm codegen` (`scripts/codegen.mjs`), marcado `DO NOT EDIT`; el job `calidad` falla si difiere |
+
+La API Go no tiene un cliente generado de Usuarios: solo descarga el JWKS (`internal/auth/jwks.go`),
+cuyo formato se valida contra este contrato en el E2E integrado (`e2e/integracion.py`).
+
+## Consumidores de nuestro contrato
+
+| Consumidor | Copia | Estado |
+| --- | --- | --- |
+| Reportes (G1) | `PINGESO-CIVIL/reportes:contracts/externos/plantillas.yaml` | Es la versión de `hito-1`, fijada a un SHA de la historia anterior a la reescritura (`d4b7121`). Los cambios posteriores son compatibles (oasdiff sin cambios incompatibles). Ver [integración del Hito 3](../../docs/integracion-hito-3.md). |

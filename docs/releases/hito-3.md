@@ -1,0 +1,37 @@
+# Hito 3 · Integración
+
+Plantillas se integra con servicios reales: Usuarios y Roles emite el JWT y Reportes (G1) consume
+nuestras plantillas para generar el PDF. El entorno integrado se levanta solo con imágenes
+publicadas y lo verifica un E2E que recorre los tres servicios.
+
+## Cambios
+
+- Imágenes públicas `ghcr.io/pingeso-civil/plantillas-api` y `plantillas-migrate` (tags `hito-3`, SHA y `latest`).
+- Microcomponentes publicados como `@pingeso-civil/plantillas-ui` 0.3.0 en GitHub Packages.
+- `compose.integracion.yaml`: Usuarios, Plantillas y Reportes desde GHCR, cada uno con su base y sus migraciones.
+- E2E integrado (`scripts/e2e-integracion.sh`) con golden en `e2e/testdata/integracion/`: login real, escritura idempotente, reporte PDF por Reportes, trazabilidad por `X-Request-Id` en los tres servicios, usuario sin permiso, Plantillas caído y lento, Usuarios caído con y sin JWKS en caché, y validación de respuestas contra los contratos.
+- Logs de llamadas salientes con `servicio_destino`, `ruta`, `estado` y `duracion_ms`. Se acepta el `X-Request-Id` del llamador.
+- Corrección: una petición cancelada por un consumidor ya no deja la caché de JWKS marcada como caída.
+- Modos de falla entre servicios en `docs/modos-de-falla.md` y guion en `docs/demo-hito-3.md`.
+- Contrato sin cambios incompatibles respecto de `hito-2` (`oasdiff-hito-2.txt`).
+
+## Versiones de los proveedores y consumidores usados
+
+| Servicio | Contrato | Imagen |
+| --- | --- | --- |
+| Usuarios y Roles | release `hito-2` (0.2.0, `cc3715d`) | `usuarios-roles-api:7ff3f26`, `usuarios-roles-migrate:7ff3f26` |
+| Reportes (G1) | su `main` `ad635e8` | `reportes-api` con el tag del SHA completo de `ad635e8` (igual a `latest`); `reportes-migrate` construida desde ese SHA mientras no sea pública |
+
+Completar antes de publicar (los genera CI en el run del tag):
+
+- SHA de `main` del tag `hito-3`:
+- Digests de `plantillas-api` y `plantillas-migrate` (`imagenes.txt`):
+- Run verde, Quality Gate y E2E integrado:
+- Run rojo de la mutación sin `Idempotency-Key` (paso del job `integracion`):
+- Issues de integración: <!-- reportes#…, usuarios-roles#… -->
+
+## Adjuntos
+
+`openapi.yaml`, `compose.integracion.yaml`, `sbom-api.cdx.json`, `sbom-migrate.cdx.json`,
+`oasdiff-hito-2.txt`, `imagenes.txt`, `e2e-integracion.json`, `e2e-integracion-sin-proteccion.log`
+y `e2e-identidad.json`.
