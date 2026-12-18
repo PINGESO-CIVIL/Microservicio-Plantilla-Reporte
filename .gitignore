@@ -8,7 +8,7 @@ node_modules/
 dist/
 .vite/
 *.tsbuildinfo
-certs/
+certs/*.pem
 certs/key.pem
 
 # Binarios y resultados de pruebas
@@ -41,3 +41,4 @@ coverage.out
 .DS_Store
 Thumbs.db
 Desktop.ini
+certs/key.pem 
