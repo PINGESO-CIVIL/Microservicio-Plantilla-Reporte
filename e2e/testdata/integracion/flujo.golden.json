@@ -1,0 +1,78 @@
+{
+  "auth": {
+    "plantillas_sin_token": 401,
+    "plantillas_sin_permiso_directo": 403
+  },
+  "contrato": {
+    "usuarios_jwks": true,
+    "usuarios_login": true,
+    "plantillas_obtener": true
+  },
+  "idempotencia": {
+    "creacion": 201,
+    "reintento": 201,
+    "reintento_mismo_id": true,
+    "plantillas_totales": 1
+  },
+  "auditoria": {
+    "eventos_plantilla_creada": 1
+  },
+  "flujo": {
+    "estado": 200,
+    "content_type": "application/pdf",
+    "es_pdf": true,
+    "request_id_devuelto": true
+  },
+  "trazabilidad": {
+    "reportes": true,
+    "plantillas": true,
+    "usuarios_roles": true,
+    "log_saliente_plantillas_a_usuarios": true
+  },
+  "flujo_lote": {
+    "estado": 200,
+    "content_type": "application/pdf",
+    "es_pdf": true,
+    "request_id_devuelto": true,
+    "traza_reportes": true,
+    "traza_gestor": true,
+    "traza_plantillas": true
+  },
+  "permisos": {
+    "reporte_sin_plantillas_leer": {
+      "estado": 502,
+      "content_type": "application/problem+json",
+      "problem_status_coherente": true
+    }
+  },
+  "falla_plantillas_detenido": {
+    "estado": 502,
+    "content_type": "application/problem+json",
+    "problem_status_coherente": true,
+    "respuesta_acotada": true
+  },
+  "falla_plantillas_lento": {
+    "estado": 502,
+    "content_type": "application/problem+json",
+    "problem_status_coherente": true,
+    "respuesta_acotada": true
+  },
+  "falla_auditoria_detenida": {
+    "actualizacion": 200,
+    "respuesta_acotada": true
+  },
+  "falla_usuarios_detenido": {
+    "plantillas_lectura_con_jwks_en_cache": 200,
+    "plantillas_lectura_sin_jwks_en_cache": {
+      "estado": 503,
+      "content_type": "application/problem+json",
+      "problem_status_coherente": true
+    },
+    "plantillas_readyz": 200
+  },
+  "estado_final": {
+    "reporte_tras_recuperacion": 200,
+    "plantillas_totales": 1,
+    "version_actual": 2
+  }
+}

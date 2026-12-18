@@ -1,8 +1,31 @@
 {
-  "name": "@org/report-template-ui",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@pingeso-civil/plantillas-ui",
+  "version": "0.3.0",
+  "description": "Microcomponentes Vue de Plantillas de reporte (listado, editor e historial de versiones)",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PINGESO-CIVIL/Microservicio-Plantilla-Reporte.git",
+    "directory": "apps/web"
+  },
+  "files": [
+    "dist-lib"
+  ],
+  "module": "./dist-lib/plantillas-ui.js",
+  "types": "./dist-lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist-lib/types/index.d.ts",
+      "import": "./dist-lib/plantillas-ui.js"
+    },
+    "./style.css": "./dist-lib/plantillas-ui.css"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "engines": {
     "node": "22.22.0"
   },
@@ -10,10 +33,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "build:lib": "vite build -c vite.lib.config.ts && vue-tsc -p tsconfig.lib.json && node scripts/resolver-alias-dts.mjs",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:cobertura": "vitest run --coverage",
     "lint": "oxlint --deny-warnings"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
   },
   "dependencies": {
     "vue": "3.5.46"

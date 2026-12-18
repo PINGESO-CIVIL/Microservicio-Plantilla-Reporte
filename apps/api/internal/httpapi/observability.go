@@ -34,7 +34,7 @@ func Observability(next http.Handler, log *slog.Logger, version string) http.Han
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		id := r.Header.Get(api.RequestIDHeader)
-		if !api.UUIDPattern.MatchString(id) {
+		if !api.ValidRequestID(id) {
 			id = api.NewUUID()
 		}
 		r = r.WithContext(api.WithRequestID(r.Context(), id))

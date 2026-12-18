@@ -8,6 +8,8 @@ node_modules/
 dist/
 .vite/
 *.tsbuildinfo
+certs/*.pem
+certs/key.pem
 
 # Binarios y resultados de pruebas
 bin/
@@ -24,6 +26,10 @@ coverage.out
 !.env.sample
 !.env.template
 
+# Llaves del entorno integrado (JWT de Usuarios y Roles) y certificados locales
+.secretos/
+*.pem
+
 # Logs y archivos temporales
 *.log
 *.tmp
@@ -39,3 +45,5 @@ coverage.out
 .DS_Store
 Thumbs.db
 Desktop.ini
+certs/key.pem 
+certs/key.pem 

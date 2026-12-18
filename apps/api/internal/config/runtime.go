@@ -15,6 +15,8 @@ type Config struct {
 	DatabaseURL                    string
 	DatabaseTimeout                time.Duration
 	JWKSURL, Issuer, Audience      string
+	AuditoriaURL                   string
+	AuditoriaTimeout               time.Duration
 }
 
 func Load() (Config, error) {
@@ -22,6 +24,7 @@ func Load() (Config, error) {
 		HTTPAddr: value("HTTP_ADDR", ":8000"), Environment: value("API_ENV", "dev"), Version: value("APP_VERSION", "dev"),
 		DatabaseURL: value("DATABASE_URL", ""), JWKSURL: value("AUTH_JWKS_URL", ""),
 		Issuer: value("AUTH_ISSUER", ""), Audience: value("AUTH_AUDIENCE", ""),
+		AuditoriaURL: value("AUDITORIA_URL", ""),
 	}
 	_, port, err := net.SplitHostPort(c.HTTPAddr)
 	n, portErr := strconv.Atoi(port)
@@ -45,6 +48,15 @@ func Load() (Config, error) {
 	}
 	if c.Issuer == "" || c.Audience == "" {
 		return c, fmt.Errorf("AUTH_ISSUER y AUTH_AUDIENCE son obligatorias")
+	}
+	auditURL, err := url.Parse(c.AuditoriaURL)
+	if err != nil || auditURL.Hostname() == "" || auditURL.User != nil || auditURL.Fragment != "" || auditURL.RawQuery != "" ||
+		(auditURL.Scheme != "https" && (c.Environment != "dev" || auditURL.Scheme != "http")) {
+		return c, fmt.Errorf("AUDITORIA_URL debe ser una URL HTTPS base (HTTP permitido sólo en dev)")
+	}
+	c.AuditoriaTimeout, err = time.ParseDuration(value("AUDITORIA_TIMEOUT", "5s"))
+	if err != nil || c.AuditoriaTimeout <= 0 || c.AuditoriaTimeout > 30*time.Second {
+		return c, fmt.Errorf("AUDITORIA_TIMEOUT debe ser mayor que cero y hasta 30s")
 	}
 	return c, nil
 }

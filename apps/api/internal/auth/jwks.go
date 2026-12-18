@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/example/microservicio-plantilla-reporte/internal/api"
+	"github.com/example/microservicio-plantilla-reporte/internal/saliente"
 	"github.com/example/microservicio-plantilla-reporte/internal/usuarios"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -40,6 +42,12 @@ func NewJWT(url, issuer, audience string) *JWT {
 		parser: jwt.NewParser(jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(issuer),
 			jwt.WithAudience(audience), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithLeeway(15*time.Second)),
 	}
+}
+
+// WithOutboundLog registra cada descarga del JWKS como llamada saliente hacia Usuarios y Roles.
+func (a *JWT) WithOutboundLog(log *slog.Logger) *JWT {
+	a.keys.client.Transport = &saliente.Transport{Base: a.keys.client.Transport, Destino: "usuarios-roles", Log: log}
+	return a
 }
 
 func (a *JWT) Authenticate(ctx context.Context, raw string) (usuarios.UsuarioDTO, error) {
@@ -106,7 +114,10 @@ func (s *keySet) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 		s.fetching = active
 		s.mu.Unlock()
 
-		keys, err := s.fetch(ctx)
+		// La descarga es compartida por todas las peticiones que esperan en `active`: no puede
+		// depender de la cancelación de quien la inició. Conserva el X-Request-Id del contexto
+		// y queda acotada por el timeout del cliente (5 s).
+		keys, err := s.fetch(context.WithoutCancel(ctx))
 		s.mu.Lock()
 		s.lastFetch, s.lastFailed = time.Now(), err != nil
 		if err == nil {

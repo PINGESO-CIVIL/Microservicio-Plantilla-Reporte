@@ -20,7 +20,7 @@ git hash-object contracts/externos/usuarios-roles.yaml
 ## Límites y rutas consumidas
 
 Usuarios emite los JWT y es dueño de las cuentas, roles, permisos y perfiles. Plantillas es dueño
-de las plantillas, versiones y auditoría. Para identificar creador/propietario usa solo el UUID
+de las plantillas y versiones; los eventos de auditoría se envían a MS Auditoría. Para identificar creador/propietario usa solo el UUID
 validado de `sub`; no accede a la base de Usuarios ni guarda contraseñas, JWT o copias de perfiles.
 
 | Ruta en Usuarios | Uso en la integración |
@@ -92,7 +92,7 @@ confirma y asigna esos permisos en el entorno acordado, sin cambiar el repositor
 ## Evidencia de cierre
 
 Probar permisos y propiedad en la API, incluidos lector, editor, identidad sin permisos y
-administración de Plantillas con y sin permiso de operación; comprobar que el actor de auditoría
+administración de Plantillas con y sin permiso de operación; comprobar que el actor de los eventos enviados a Auditoría
 es el `sub`. Cubrir vencimiento, emisor/audiencia incorrectos, rotación y caída de JWKS, y
 correlación de petición. En E2E, arrancar **Usuarios real** al SHA fijado, con base y llave
 exclusivas del test. Usar la API para preparar roles/cuentas de prueba e iniciar una sesión

@@ -13,6 +13,18 @@ import (
 )
 
 type contextKey struct{}
+type tokenKey struct{}
+
+// WithToken guarda el Bearer ya verificado para reenviarlo a otros servicios.
+func WithToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, tokenKey{}, token)
+}
+
+// Token devuelve el Bearer de la petición autenticada, o "" si no hay.
+func Token(ctx context.Context) string {
+	t, _ := ctx.Value(tokenKey{}).(string)
+	return t
+}
 
 func User(ctx context.Context) usuarios.UsuarioDTO {
 	u, _ := ctx.Value(contextKey{}).(usuarios.UsuarioDTO)
@@ -61,7 +73,8 @@ func Middleware(authenticator Authenticator, permission string, allowCookie bool
 			api.Error(w, 403, "forbidden", "Permiso insuficiente")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, user)))
+		ctx := context.WithValue(r.Context(), contextKey{}, user)
+		next.ServeHTTP(w, r.WithContext(WithToken(ctx, token)))
 	})
 }
 

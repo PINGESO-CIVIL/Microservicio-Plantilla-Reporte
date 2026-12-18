@@ -44,6 +44,29 @@ func TestLogDeSolicitud(t *testing.T) {
 	}
 }
 
+func TestRequestIDEntreServicios(t *testing.T) {
+	h := Observability(router(false), slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), "prueba")
+	for id, keep := range map[string]bool{
+		"reportes-1734.abc_9":    true,
+		owner:                    true,
+		"con espacios":           false,
+		"inyección\n":            false,
+		strings.Repeat("a", 129): false,
+	} {
+		req := httptest.NewRequest("GET", "/healthz", nil)
+		req.Header.Set("X-Request-Id", id)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		got := w.Header().Get("X-Request-Id")
+		if keep && got != id {
+			t.Errorf("%q se reemplazó por %q", id, got)
+		}
+		if !keep && (got == id || got == "") {
+			t.Errorf("%q debió reemplazarse por un ID nuevo, quedó %q", id, got)
+		}
+	}
+}
+
 func TestSesionCookieRechazaOrigenCruzado(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "https://web.example"+base+"/"+owner, nil)
 	req.AddCookie(&http.Cookie{Name: "sesion", Value: "editor", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})

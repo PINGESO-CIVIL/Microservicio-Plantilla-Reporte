@@ -21,7 +21,7 @@ bash scripts/e2e-identidad.sh
 
 El script descarga una copia temporal del SHA fijado. Para usar un checkout
 local limpio en esa misma revisión, pasa `IDENTITY_E2E_SOURCE=/ruta/usuarios-roles`.
-Usa puertos loopback 25161 (Usuarios), 25162 (Plantillas) y 25160 (web HTTPS).
+Usa puertos loopback 25161 (Usuarios), 25162 (Plantillas), 25180 (Auditoría simulada) y 25160 (web HTTPS).
 Si uno está ocupado, modifica respectivamente `IDENTITY_E2E_PROVIDER_PORT`,
 `IDENTITY_E2E_TEMPLATES_PORT` y `WEB_HTTPS_PORT` antes de correr el script.
 Las contraseñas de ambas bases y la llave RSA se crean por ejecución. El
@@ -35,7 +35,7 @@ El workflow `E2E con Usuarios y Roles` publica `e2e-identidad` solo después de
 pasar: un JSON con la revisión fijada y resultados de las verificaciones,
 sin nombres de cuentas, UUID, contraseñas, tokens, llaves ni tráfico. Comprueba
 login y permisos de producto, escritura/versionado y aislamiento por
-propietario, persistencia del UUID de auditoría, renovación, logout y
+propietario, envío a Auditoría de los eventos con el UUID del actor, renovación, logout y
 vencimiento de JWT reales, más un smoke de navegador sobre HTTPS. La prueba
 de vencimiento usa el TTL mínimo de 1 min y una espera acotada; el cierre
 de sesión elimina la cookie, no revoca por sí solo un Bearer ya emitido.
