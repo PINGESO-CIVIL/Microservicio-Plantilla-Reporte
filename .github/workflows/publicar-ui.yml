@@ -41,3 +41,14 @@ jobs:
           else
             npm publish --dry-run
           fi
+      - name: Instalar la versión publicada en un proyecto limpio
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/plantillas-ui-smoke"
+          cd "$RUNNER_TEMP/plantillas-ui-smoke"
+          npm init -y
+          npm install --save-exact @pingeso-civil/plantillas-ui@0.3.0
+          npm ls @pingeso-civil/plantillas-ui --depth=0
