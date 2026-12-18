@@ -125,7 +125,28 @@ export interface paths {
         trace?: never;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    eventoAuditoria: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evento que Plantillas envía a MS Auditoría
+         * @description Plantillas es el cliente: hace `POST {AUDITORIA_URL}/api/v1/events` tras confirmar una escritura. Reenvía el Bearer del usuario que originó la petición (que debe tener el permiso `auditoria:operar`) y su `X-Request-Id`. El envío es asíncrono, con timeout `AUDITORIA_TIMEOUT` (5 s por defecto, máximo 30 s) y sin reintentos; si Auditoría responde con error, no contesta o hay demasiados envíos pendientes, el evento se pierde, se registra un `warn` en el log y la operación sobre la plantilla no se ve afectada. Las reproducciones idempotentes (mismo `Idempotency-Key`) no vuelven a emitir el evento. El contrato del receptor pertenece a Auditoría; aquí solo se describe lo que Plantillas envía.
+         */
+        post: operations["enviarEventoAuditoria"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
     schemas: {
         /** Format: uuid */
@@ -181,6 +202,34 @@ export interface components {
         ListaVersiones: {
             data: components["schemas"]["Version"][];
             pagination: components["schemas"]["Paginacion"];
+        };
+        /**
+         * @description creada: POST exitoso (version 1). actualizada: PUT exitoso (nueva versión). eliminada: DELETE exitoso, baja lógica (versión vigente). conflicto_version: PUT rechazado con 409 por `version_esperada` (version = la que esperaba el cliente).
+         * @enum {string}
+         */
+        TipoEventoAuditoria: "plantilla.creada" | "plantilla.actualizada" | "plantilla.eliminada" | "plantilla.conflicto_version";
+        /** @description Solo identificadores; nunca el contenido de la plantilla. */
+        MetadataAuditoria: {
+            plantilla_id: components["schemas"]["UUID"];
+            version: components["schemas"]["NumeroVersion"];
+            /** @description `sub` del JWT del usuario que realizó la operación. */
+            actor_id: components["schemas"]["UUID"];
+        };
+        EventoAuditoria: {
+            timestamp: components["schemas"]["Fecha"];
+            /**
+             * @description `warn` solo para `plantilla.conflicto_version`.
+             * @enum {string}
+             */
+            level: "info" | "warn";
+            /** @constant */
+            service: "plantilla-reporte";
+            event_type: components["schemas"]["TipoEventoAuditoria"];
+            message: string;
+            request_id?: components["schemas"]["UUID"];
+            /** @constant */
+            source: "plantillas-service";
+            metadata: components["schemas"]["MetadataAuditoria"];
         };
         Estado: {
             /** @enum {string} */
@@ -451,6 +500,38 @@ export interface operations {
                 };
             };
             default: components["responses"]["Problema"];
+        };
+    };
+    enviarEventoAuditoria: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description El mismo UUID del campo `request_id` y de la petición original. */
+                "X-Request-Id": components["schemas"]["UUID"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventoAuditoria"];
+            };
+        };
+        responses: {
+            /** @description Evento aceptado. Plantillas ignora el cuerpo. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cualquier otro resultado se registra como `warn` y el evento no se reenvía. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }
