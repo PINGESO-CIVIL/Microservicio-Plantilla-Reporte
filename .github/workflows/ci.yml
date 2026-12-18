@@ -327,6 +327,7 @@ jobs:
             coverage/e2e-integracion.json
             coverage/e2e-integracion-sin-proteccion.log
             coverage/integracion-normal/
+            coverage/integracion/
           if-no-files-found: warn
 
   identidad-release:

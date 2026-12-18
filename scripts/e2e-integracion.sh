@@ -34,6 +34,9 @@ mkdir -p "$LOGS" .secretos
 if [[ ! -s .secretos/jwt.pem ]]; then
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out .secretos/jwt.pem 2>/dev/null
 fi
+# Usuarios corre como usuario no root dentro del contenedor y lee la llave montada como secreto.
+# Es una llave efímera de prueba (no se versiona); en Linux openssl la crea con 600.
+chmod 644 .secretos/jwt.pem
 
 if [[ "$PLANTILLAS_VERSION" == local ]]; then
   docker build -q -t ghcr.io/pingeso-civil/plantillas-api:local apps/api >/dev/null
