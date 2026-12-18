@@ -35,14 +35,14 @@ Plantillas publica `ghcr.io/pingeso-civil/plantillas-api` y `plantillas-migrate`
 
 ## Bloqueos y dependencias abiertas
 
-| # | Dependencia | Evidencia (17/12/2026) | Mitigación mientras tanto | Issue a abrir |
+| # | Dependencia | Evidencia (17/12/2026) | Mitigación mientras tanto | Issue |
 | --- | --- | --- | --- | --- |
-| 1 | `ghcr.io/pingeso-civil/reportes-migrate` no es accesible | Token anónimo de GHCR + `tags/list` → 403 | `scripts/e2e-integracion.sh` la construye desde `PINGESO-CIVIL/reportes@ad635e8…` solo si no se puede descargar, y lo registra como `REPORTES_MIGRATE_ORIGEN=build-local-por-bloqueo:reportes@…` | En `reportes` (borrador A) |
-| 2 | Reportes traduce el 403 de Plantillas a 502 «proveedor externo no disponible» | `permisos.reporte_sin_plantillas_leer` en el golden | El golden registra el comportamiento actual; cuando G1 lo corrija hay que actualizar el golden | En `reportes` (borrador A) |
-| 3 | La copia de nuestro contrato en Reportes es la de `hito-1`, fijada a `d4b7121` (SHA de la historia reescrita) | `diff` vacío contra `git show hito-1:contracts/openapi.yaml` | Los cambios posteriores son compatibles (oasdiff sin cambios incompatibles) | En `reportes` (borrador A) |
-| 4 | Las imágenes de Usuarios no tienen tag `hito-2` | Tags publicados: `9e177ae`, `d5771f9`, `7ff3f26`, `latest` | Se fija `7ff3f26` (igual a `latest`, cuyo contrato coincide con la release `hito-2`) | En `usuarios-roles` (borrador B) |
-| 6 | Gestor de Información no publica imágenes en GHCR | `gestor-de-info-api` y `gestor-de-info-migrate` → 403 anónimo | El script las construye desde la release `hito-2` y lo registra en `GESTOR_*_ORIGEN` | En `gestor-de-info` (borrador C) |
-| 7 | Auditoría no publica imágenes en GHCR (su CI no tiene paso de publicación) | `auditoria-api` y `auditoria-migrate` → 403 anónimo | El script las construye desde la release `hito-2` y lo registra en `AUDITORIA_*_ORIGEN` | En `Auditoria` (borrador D) |
+| 1 | `ghcr.io/pingeso-civil/reportes-migrate` no es accesible | Token anónimo de GHCR + `tags/list` → 403 | `scripts/e2e-integracion.sh` la construye desde `PINGESO-CIVIL/reportes@ad635e8…` solo si no se puede descargar, y lo registra como `REPORTES_MIGRATE_ORIGEN=build-local-por-bloqueo:reportes@…` | [reportes#12](https://github.com/PINGESO-CIVIL/reportes/issues/12) |
+| 2 | Reportes traduce el 403 de Plantillas a 502 «proveedor externo no disponible» | `permisos.reporte_sin_plantillas_leer` en el golden | El golden registra el comportamiento actual; cuando G1 lo corrija hay que actualizar el golden | [reportes#12](https://github.com/PINGESO-CIVIL/reportes/issues/12) |
+| 3 | La copia de nuestro contrato en Reportes es la de `hito-1`, fijada a `d4b7121` (SHA de la historia reescrita) | `diff` vacío contra `git show hito-1:contracts/openapi.yaml` | Los cambios posteriores son compatibles (oasdiff sin cambios incompatibles) | [reportes#12](https://github.com/PINGESO-CIVIL/reportes/issues/12) |
+| 4 | Las imágenes de Usuarios no tienen tag `hito-2` | Tags publicados: `9e177ae`, `d5771f9`, `7ff3f26`, `latest` | Se fija `7ff3f26` (igual a `latest`, cuyo contrato coincide con la release `hito-2`) | [usuarios-roles#99](https://github.com/PINGESO-CIVIL/usuarios-roles/issues/99) |
+| 6 | Gestor de Información no publica imágenes en GHCR | `gestor-de-info-api` y `gestor-de-info-migrate` → 403 anónimo | El script las construye desde la release `hito-2` y lo registra en `GESTOR_*_ORIGEN` | [gestor-de-info#88](https://github.com/PINGESO-CIVIL/gestor-de-info/issues/88) |
+| 7 | Auditoría no publica imágenes en GHCR (su CI no tiene paso de publicación) | `auditoria-api` y `auditoria-migrate` → 403 anónimo | El script las construye desde la release `hito-2` y lo registra en `AUDITORIA_*_ORIGEN` | [Auditoria#3](https://github.com/PINGESO-CIVIL/Auditoria/issues/3) |
 | 5 | Visibilidad pública de `plantillas-api` y `plantillas-migrate` | Hoy 403 anónimo (aún no se publican) | Después del primer push a `main`, un admin del paquete la cambia a pública en *Package settings* | Interno |
 
 Todos los issues cruzados llevan la etiqueta `integracion` y se enlazan desde el issue #20 y desde

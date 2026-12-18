@@ -12,7 +12,7 @@ Leyenda: ✅ hecho y verificado en local · ⏳ hecho en el repositorio, falta p
   - Gestor de Información (proveedor de Reportes): release `hito-2`, pero **no tiene imágenes públicas**. Se construyen desde la release (borrador C).
   - Reportes (consumidor): `reportes-migrate` no es accesible (borrador A).
 - ✅ `contracts/externos/usuarios-roles.yaml` y `auditoria.yaml` son iguales a los publicados, con la versión en el encabezado y en `contracts/externos/VERSIONES.md`.
-- ❌ Etiqueta `integracion` e issues cruzados abiertos. Los borradores A, B, C y D están en `docs/integracion-hito-3.md`.
+- ✅ Issues cruzados abiertos: [reportes#12](https://github.com/PINGESO-CIVIL/reportes/issues/12), [usuarios-roles#99](https://github.com/PINGESO-CIVIL/usuarios-roles/issues/99), [gestor-de-info#88](https://github.com/PINGESO-CIVIL/gestor-de-info/issues/88) y [Auditoria#3](https://github.com/PINGESO-CIVIL/Auditoria/issues/3). La etiqueta `integracion` existe en este repositorio. En los repositorios de los otros grupos no hay permiso para crearla.
 
 ## 1. Consumo de proveedores reales · DAS §2
 
