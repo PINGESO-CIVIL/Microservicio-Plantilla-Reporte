@@ -1,0 +1,43 @@
+name: Publicar @pingeso-civil/plantillas-ui
+on:
+  push:
+    tags: ["hito-*"]
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar de verdad (si no, solo empaqueta con --dry-run)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  paquete:
+    runs-on: ubuntu-latest
+    if: github.repository_owner == 'PINGESO-CIVIL'
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+          registry-url: https://npm.pkg.github.com
+          scope: "@pingeso-civil"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:lib
+      - name: Publicar en GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLICAR: ${{ github.event_name == 'push' || inputs.publicar }}
+        run: |
+          if [ "$PUBLICAR" = "true" ]; then
+            npm publish
+          else
+            npm publish --dry-run
+          fi

@@ -7,7 +7,6 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -95,7 +94,7 @@ func decode[T any](t *testing.T, r response) T {
 	return v
 }
 
-func start(t *testing.T, bin, db, issuer string) (server, func()) {
+func start(t *testing.T, bin, db, issuer, auditURL string) (server, func()) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -106,7 +105,7 @@ func start(t *testing.T, bin, db, issuer string) (server, func()) {
 	cmd := exec.Command(bin)
 	cmd.Env = append(os.Environ(), "HTTP_ADDR="+addr, "DATABASE_URL="+db, "DATABASE_TIMEOUT=2s",
 		"API_ENV=dev", "AUTH_JWKS_URL="+issuer+"/jwks", "AUTH_ISSUER="+issuer, "AUTH_AUDIENCE="+audience,
-		"APP_VERSION=e2e")
+		"AUDITORIA_URL="+auditURL, "AUDITORIA_TIMEOUT=2s", "APP_VERSION=e2e")
 	capture := os.Getenv("E2E_COVERAGE_DIR")
 	if capture != "" {
 		cmd.Env = append(cmd.Env, "GOCOVERDIR="+capture)
@@ -222,10 +221,11 @@ func TestConflictoConcurrente(t *testing.T) {
 		t.Fatal("PostgreSQL de prueba no disponible")
 	}
 	issuer, sign := identity(t)
+	fake := newAuditoria(t)
 	exp := time.Now().Add(time.Minute)
 	editor, reader := sign(owner, "editor", audience, exp), sign(owner, "lector", audience, exp)
 	other, admin := sign(stranger, "editor", audience, exp), sign(stranger, "administrador", audience, exp)
-	s, stop := start(t, bin, db, issuer)
+	s, stop := start(t, bin, db, issuer, fake.url)
 	s.request("GET", "/readyz", "", "", false).check(t, 200)
 	s.request("GET", "/api/docs", "", "", false).check(t, 200)
 	s.request("GET", "/api/docs/openapi.json", "", "", false).check(t, 200)
@@ -245,8 +245,7 @@ func TestConflictoConcurrente(t *testing.T) {
 		t.Fatal("id de plantilla inválido")
 	}
 	t.Cleanup(func() {
-		_, err := pool.Exec(context.Background(), `DELETE FROM auditoria_plantillas WHERE plantilla_id=$1;
-			DELETE FROM plantilla_versiones WHERE plantilla_id=$1;
+		_, err := pool.Exec(context.Background(), `DELETE FROM plantilla_versiones WHERE plantilla_id=$1;
 			DELETE FROM plantillas WHERE id=$1`, pgx.QueryExecModeSimpleProtocol, created.ID)
 		if err != nil {
 			t.Error("limpieza de datos de prueba fallida")
@@ -279,7 +278,7 @@ func TestConflictoConcurrente(t *testing.T) {
 	}
 
 	stop()
-	s, _ = start(t, bin, db, issuer)
+	s, _ = start(t, bin, db, issuer, fake.url)
 	current := decode[api.Response](t, s.request("GET", path, editor, "", false).check(t, 200))
 	var storedCreated, storedUpdated time.Time
 	if err := pool.QueryRow(ctx, "SELECT created_at, updated_at FROM plantillas WHERE id=$1", created.ID).
@@ -296,28 +295,8 @@ func TestConflictoConcurrente(t *testing.T) {
 	}
 	s.request("DELETE", path, admin, "", false).check(t, 204)
 	s.request("GET", path, editor, "", false).check(t, 404)
-	audits, err := pool.Query(ctx, `SELECT accion, actor_id::text, version, ocurrido_at
-		FROM auditoria_plantillas WHERE plantilla_id = $1 ORDER BY id`, created.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer audits.Close()
-	var audit []string
-	for audits.Next() {
-		var action, actor string
-		var version int
-		var happened time.Time
-		if err := audits.Scan(&action, &actor, &version, &happened); err != nil {
-			t.Fatal(err)
-		}
-		if happened.IsZero() {
-			t.Fatal("auditoría sin fecha")
-		}
-		audit = append(audit, fmt.Sprintf("%s:%s:%d", action, actor, version))
-	}
-	if err := audits.Err(); err != nil {
-		t.Fatal(err)
-	}
+	// Eventos: creada, actualizada (200), conflicto_version (409) y eliminada.
+	audit := fake.wait(t, 4)
 	var history []int
 	for _, v := range versions.Data {
 		history = append(history, v.Numero)

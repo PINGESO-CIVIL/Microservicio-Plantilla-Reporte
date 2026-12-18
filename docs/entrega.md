@@ -20,3 +20,15 @@ Los PR hacia `develop` ejecutan las comprobaciones de calidad, E2E, seguridad e 
 4. En Actions, ejecuta manualmente **E2E sin protección de versión** contra el mismo código de Hito 2. Verifica que el run rojo muestre específicamente `respuestas [200 200], esperadas [200 409]`. Guarda su enlace.
 5. Ejecuta `git tag -a hito-2 <SHA> -m "Entrega Hito 2"` y `git push origin refs/tags/hito-2`. Verifica el run del tag y publica el borrador creado por CI con las [notas](releases/hito-2.md), `openapi.yaml`, `sbom.cdx.json`, `oasdiff-hito-1.txt` y `e2e-identidad.json`.
 6. Abre el issue Entrega Hito 2. Enlaza la release, Quality Gate de ese SHA, oasdiff, golden y run rojo. Si se necesita una excepción de Trivy, incorpora CVE, justificación, responsable y fecha de revisión en `.trivyignore.yaml`, con aprobación del ayudante antes de configurarla en los escaneos.
+
+## Hito 3
+
+El trabajo del Hito 3 está en la rama `hito-3/integracion`, creada desde `develop`. Incluye la corrección de Go 1.26.12 que `main` todavía no tiene, y por eso Trivy de las imágenes de `main` ya falla. Todos los pasos siguientes requieren push o permisos en GitHub.
+
+1. **Cerrar el Hito 2 primero.** Fusiona `develop` en `main` por PR. Ejecuta CI manualmente en `main` y «E2E sin protección de versión» sobre ese SHA. Crea `git tag -a hito-2 <SHA> -m "Entrega Hito 2"`, publica el borrador de release que genera CI y abre el issue «Entrega Hito 2». Sin `hito-2`, el job `calidad` del tag `hito-3` falla a propósito porque no puede comparar el contrato.
+2. Abre el PR `hito-3/integracion` → `develop` y luego `develop` → `main`. Verifica en verde `calidad`, `seguridad`, `imagen` y `E2E del entorno integrado`.
+3. **Imágenes públicas.** El primer push a `main` publica `plantillas-api` y `plantillas-migrate`. Un admin de la organización abre cada paquete en GitHub → *Package settings* → *Change visibility* → *Public*, y en *Manage Actions access* le da acceso de escritura a este repositorio. Comprueba sin sesión: `docker logout ghcr.io; docker pull ghcr.io/pingeso-civil/plantillas-api:latest`.
+4. **Issues cruzados.** Crea la etiqueta `integracion` y abre los borradores A (Reportes) y B (Usuarios) de [integración del Hito 3](integracion-hito-3.md). Enlázalos desde el issue #20.
+5. **SonarQube.** El análisis corre en cualquier tag `hito-*`. Si la presentación acepta la instancia local, guarda la captura del Quality Gate del SHA.
+6. **Tag y release.** Crea `git tag -a hito-3 <SHA de main> -m "Entrega Hito 3"` y empújalo con `git push origin refs/tags/hito-3`. El run del tag publica las imágenes con el tag `hito-3`, publica `@pingeso-civil/plantillas-ui` (workflow «Publicar @pingeso-civil/plantillas-ui») y crea el borrador de release con los adjuntos de [las notas](releases/hito-3.md). Completa en las notas el SHA, los digests (`imagenes.txt`) y los enlaces a los runs.
+7. **Issue «Entrega Hito 3».** Ábrelo con la plantilla del repositorio. Marca solo lo verificado y enlaza la release, los issues de integración, la captura de SonarQube, los reportes de Trivy y el run rojo del paso «El E2E falla sin Idempotency-Key».

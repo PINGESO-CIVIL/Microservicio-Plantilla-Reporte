@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache-dependency-path: apps/api/go.sum
       - name: Migrar y probar con PostgreSQL
         env:
@@ -74,7 +74,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache-dependency-path: apps/api/go.sum
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -103,11 +103,19 @@ jobs:
           if git rev-parse --verify --quiet refs/tags/hito-1 >/dev/null; then
             git show refs/tags/hito-1:contracts/openapi.yaml > "${RUNNER_TEMP}/hito-1.yaml"
             "$(go env GOPATH)/bin/oasdiff" breaking "${RUNNER_TEMP}/hito-1.yaml" contracts/openapi.yaml --fail-on ERR 2>&1 | tee coverage/oasdiff-hito-1.txt
-          elif [[ "$REF_NAME" == refs/tags/hito-2 || ( "$EVENT_NAME" == workflow_dispatch && "$REF_NAME" == refs/heads/main ) ]]; then
+          elif [[ "$REF_NAME" == refs/tags/hito-* || ( "$EVENT_NAME" == workflow_dispatch && "$REF_NAME" == refs/heads/main ) ]]; then
             echo "::error::Falta publicar el tag hito-1 para comparar el contrato."
             exit 1
           fi
-          if [[ "$REF_NAME" == refs/tags/hito-2 || ( "$EVENT_NAME" == workflow_dispatch && "$REF_NAME" == refs/heads/main ) ]]; then
+          # Hito 3: el contrato no puede romper a los consumidores respecto de hito-2.
+          if git rev-parse --verify --quiet refs/tags/hito-2 >/dev/null; then
+            git show refs/tags/hito-2:contracts/openapi.yaml > "${RUNNER_TEMP}/hito-2.yaml"
+            "$(go env GOPATH)/bin/oasdiff" breaking "${RUNNER_TEMP}/hito-2.yaml" contracts/openapi.yaml --fail-on ERR 2>&1 | tee coverage/oasdiff-hito-2.txt
+          elif [[ "$REF_NAME" == refs/tags/hito-3 ]]; then
+            echo "::error::Falta publicar el tag hito-2 para comparar el contrato del Hito 3."
+            exit 1
+          fi
+          if [[ "$REF_NAME" == refs/tags/hito-* || ( "$EVENT_NAME" == workflow_dispatch && "$REF_NAME" == refs/heads/main ) ]]; then
             git merge-base --is-ancestor HEAD FETCH_HEAD
             git merge-base --is-ancestor refs/tags/hito-1 HEAD
           fi
@@ -128,7 +136,15 @@ jobs:
           npm ci
           npm run build
           npm run test:cobertura
-      - run: docker compose config --quiet
+      - name: Validar los compose
+        run: |
+          docker compose config --quiet
+          mkdir -p .secretos && : > .secretos/jwt.pem
+          docker compose -f compose.integracion.yaml config --quiet
+          if grep -nE '^\s+build:' compose.integracion.yaml | grep -v 'build: ./apps/web'; then
+            echo "::error::compose.integracion.yaml solo puede compilar el frontend propio."
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: e2e-utc
@@ -142,7 +158,7 @@ jobs:
           grep -F 'protección de versión: respuestas [200 200], esperadas [200 409]' coverage/e2e-sin-proteccion.log
       - name: Configuración de SonarQube
         id: sonar
-        if: (github.event_name == 'push' && github.ref == 'refs/tags/hito-2') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/hito-')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         env:
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
@@ -184,7 +200,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: evidencia-calidad-hito-2
+          name: evidencia-calidad
           path: coverage/
 
   seguridad:
@@ -202,8 +218,16 @@ jobs:
         if: success() || failure()
         run: docker run --rm -v "$PWD:/repo" "$TRIVY_IMAGE" fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /repo
 
+
   imagen:
     runs-on: ubuntu-latest
+    # Solo este job escribe paquetes: publica api y migrate en GHCR para los consumidores.
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRO: ghcr.io/pingeso-civil
+      PUBLICAR: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/hito-')) && github.repository_owner == 'PINGESO-CIVIL' }}
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t plantillas-api:ci apps/api
@@ -222,23 +246,99 @@ jobs:
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
               image --image-src docker --scanners secret --image-config-scanners secret --exit-code 1 "$image"
           done
-      - name: SBOM CycloneDX del backend
-        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --format cyclonedx plantillas-api:ci > sbom.cdx.json
+      - name: SBOM CycloneDX de api y migrate
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --format cyclonedx plantillas-api:ci > sbom-api.cdx.json
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --format cyclonedx plantillas-migrate:ci > sbom-migrate.cdx.json
+          cp sbom-api.cdx.json sbom.cdx.json
+      - name: Iniciar sesión en GHCR
+        if: env.PUBLICAR == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publicar plantillas-api y plantillas-migrate
+        if: env.PUBLICAR == 'true'
+        shell: bash
+        run: |
+          tags=("$GITHUB_SHA" "${GITHUB_SHA::7}")
+          [[ "$GITHUB_REF" == refs/heads/main ]] && tags+=(latest)
+          [[ "$GITHUB_REF" == refs/tags/hito-* ]] && tags+=("$GITHUB_REF_NAME")
+          : > imagenes.txt
+          for name in api migrate; do
+            for tag in "${tags[@]}"; do
+              docker tag "plantillas-$name:ci" "$REGISTRO/plantillas-$name:$tag"
+              docker push --quiet "$REGISTRO/plantillas-$name:$tag"
+            done
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$REGISTRO/plantillas-$name:$GITHUB_SHA")
+            printf '%s  tags: %s\n' "$digest" "${tags[*]}" >> imagenes.txt
+          done
+          cat imagenes.txt
+          echo "La visibilidad pública se fija una vez en Package settings de cada paquete." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: sbom-cyclonedx
-          path: sbom.cdx.json
-          if-no-files-found: error
+          path: |
+            sbom.cdx.json
+            sbom-api.cdx.json
+            sbom-migrate.cdx.json
+            imagenes.txt
+          if-no-files-found: warn
+
+  integracion:
+    name: E2E del entorno integrado
+    runs-on: ubuntu-latest
+    needs: imagen
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # Con imágenes publicadas por este run se prueba exactamente lo que verán los consumidores.
+      PLANTILLAS_VERSION: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/hito-')) && github.repository_owner == 'PINGESO-CIVIL') && github.sha || 'local' }}
+      PLANTILLAS_REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install -r e2e/requirements-integracion.txt
+      - name: Flujo de los 5 servicios (Usuarios, Reportes, Gestor, Plantillas, Auditoría) contra el golden
+        run: bash scripts/e2e-integracion.sh
+      - name: El E2E falla sin Idempotency-Key en el reintento
+        shell: bash
+        run: |
+          cp -r coverage/integracion coverage/integracion-normal
+          if E2E_MUTACION=sin-idempotencia bash scripts/e2e-integracion.sh > coverage/e2e-integracion-sin-proteccion.log 2>&1; then
+            echo "::error::La prueba mutada tenía que fallar."
+            exit 1
+          fi
+          grep -F 'idempotencia: el reintento creó un duplicado (2 plantillas, esperada 1)' coverage/e2e-integracion-sin-proteccion.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-integracion
+          path: |
+            coverage/e2e-integracion.json
+            coverage/e2e-integracion-sin-proteccion.log
+            coverage/integracion-normal/
+            coverage/integracion/
+          if-no-files-found: warn
 
   identidad-release:
     name: E2E de identidad del release
-    if: (github.event_name == 'push' && github.ref == 'refs/tags/hito-2') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/hito-')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     uses: ./.github/workflows/e2e-identidad.yml
 
   release:
-    name: Borrador de release hito-2
-    if: github.event_name == 'push' && github.ref == 'refs/tags/hito-2' && github.repository_owner == 'PINGESO-CIVIL'
-    needs: [calidad, seguridad, imagen, identidad-release]
+    name: Borrador de release ${{ github.ref_name }}
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/hito-') && github.repository_owner == 'PINGESO-CIVIL'
+    needs: [calidad, seguridad, imagen, integracion, identidad-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -250,18 +350,22 @@ jobs:
           path: entrega/
       - uses: actions/download-artifact@v4
         with:
-          name: evidencia-calidad-hito-2
+          name: evidencia-calidad
           path: entrega/
       - uses: actions/download-artifact@v4
         with:
           name: e2e-identidad
           path: entrega/
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-integracion
+          path: entrega/
       - name: Validar artefactos y preparar el borrador
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          test -s entrega/oasdiff-hito-1.txt
           if [[ -f entrega/quality-gate.json ]]; then
             jq -e -f scripts/quality-gate.jq entrega/quality-gate.json
             sonar='Quality Gate verificado en este run'
@@ -269,16 +373,28 @@ jobs:
             test -s entrega/sonarqube-local.txt
             sonar='SonarQube en instancia local sobre este SHA: captura del Quality Gate en el issue de entrega'
           fi
-          jq -e '.bomFormat == "CycloneDX"' entrega/sbom.cdx.json
+          jq -e '.bomFormat == "CycloneDX"' entrega/sbom-api.cdx.json entrega/sbom-migrate.cdx.json
           jq -e --arg sha "$(git rev-parse HEAD)" '.plantillas_revision == $sha and (.verificaciones | length > 0)' entrega/e2e-identidad.json
-          cp docs/releases/hito-2.md entrega/notas.md
+          case "$TAG" in
+            hito-2)
+              title="Hito 2 · Refinamiento y calidad"
+              test -s entrega/oasdiff-hito-1.txt
+              assets=(contracts/openapi.yaml entrega/sbom.cdx.json entrega/oasdiff-hito-1.txt entrega/e2e-identidad.json) ;;
+            hito-3)
+              title="Hito 3 · Integración"
+              test -s entrega/oasdiff-hito-2.txt
+              jq -e --arg sha "$(git rev-parse HEAD)" '.metadatos.PLANTILLAS_REVISION == $sha' entrega/e2e-integracion.json
+              assets=(contracts/openapi.yaml compose.integracion.yaml entrega/sbom-api.cdx.json entrega/sbom-migrate.cdx.json
+                      entrega/oasdiff-hito-2.txt entrega/imagenes.txt entrega/e2e-integracion.json
+                      entrega/e2e-integracion-sin-proteccion.log entrega/e2e-identidad.json) ;;
+            *) echo "::error::No hay release definida para $TAG"; exit 1 ;;
+          esac
+          cp "docs/releases/$TAG.md" entrega/notas.md
           printf '\n- Verificaciones: %s\n- %s.\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$sonar" >> entrega/notas.md
-          assets=(contracts/openapi.yaml entrega/sbom.cdx.json entrega/oasdiff-hito-1.txt entrega/e2e-identidad.json)
-          if draft=$(gh release view hito-2 --json isDraft --jq .isDraft 2>/dev/null); then
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             test "$draft" = true
-            gh release upload hito-2 "${assets[@]}" --clobber
-            gh release edit hito-2 --notes-file entrega/notas.md
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --notes-file entrega/notas.md
           else
-            gh release create hito-2 "${assets[@]}" --verify-tag --draft \
-              --title "Hito 2 · Refinamiento y calidad" --notes-file entrega/notas.md
+            gh release create "$TAG" "${assets[@]}" --verify-tag --draft --title "$title" --notes-file entrega/notas.md
           fi
