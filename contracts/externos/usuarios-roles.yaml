@@ -1,3 +1,6 @@
+# Contrato de Usuarios y Roles (PINGESO-CIVIL/usuarios-roles)
+# Release: hito-2 · info.version 0.2.0 · commit cc3715d4c3d4ddc38ae3b56e46293edcdd858606
+# Copia del asset openapi.yaml de esa release, sin cambios de contenido: solo se agregó este encabezado.
 components:
   schemas:
     AsignacionRoles:

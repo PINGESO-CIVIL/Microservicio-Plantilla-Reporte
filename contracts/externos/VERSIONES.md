@@ -1,10 +1,10 @@
 # Versiones de los contratos externos
 
-Los archivos de esta carpeta se copian **sin editar** desde la release del proveedor, así que la
-versión se anota aquí y no en el encabezado del YAML. Al actualizar una copia, cambia esta tabla,
+Los archivos de esta carpeta se copian desde la release del proveedor sin cambiar su contenido.
+Cada YAML lleva un encabezado con la release, la versión y el commit, y esta tabla los repite. Al actualizar una copia, cambia esta tabla,
 regenera el cliente con `pnpm codegen` y confirma `git diff --exit-code` en el mismo PR.
 
-| Archivo | Proveedor | Release | Versión `info.version` | Commit del tag | `git hash-object` |
+| Archivo | Proveedor | Release | Versión `info.version` | Commit del tag | `git hash-object` del asset original |
 | --- | --- | --- | --- | --- | --- |
 | [`usuarios-roles.yaml`](usuarios-roles.yaml) | [PINGESO-CIVIL/usuarios-roles](https://github.com/PINGESO-CIVIL/usuarios-roles) | [`hito-2`](https://github.com/PINGESO-CIVIL/usuarios-roles/releases/tag/hito-2) | 0.2.0 | `cc3715d4c3d4ddc38ae3b56e46293edcdd858606` | `75107f6b6e56ab00504e8fbad5ee2b7c773306d6` |
 
