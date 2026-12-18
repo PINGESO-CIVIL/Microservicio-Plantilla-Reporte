@@ -1,4 +1,5 @@
-# Entorno integrado del Hito 3: Usuarios y Roles → Reportes (G1) → Plantillas (G3).
+# Entorno integrado del Hito 3 con los 5 servicios del laboratorio:
+# Usuarios y Roles → Reportes (G1) → Plantillas (G3) → Auditoría, y Reportes → Gestor de Información (G2).
 #
 # Todos los servicios de backend se levantan desde imágenes publicadas en GHCR, fijadas por
 # versión. No se compila código de otros grupos. El único build es el frontend propio
@@ -21,6 +22,12 @@
 #   PLANTILLAS_VERSION      tag de ghcr.io/pingeso-civil/plantillas-{api,migrate} (hito-3 o SHA)
 #   USUARIOS_ROLES_VERSION  tag de ghcr.io/pingeso-civil/usuarios-roles-{api,migrate}
 #   REPORTES_VERSION        tag de ghcr.io/pingeso-civil/reportes-{api,migrate}
+#   GESTOR_VERSION          tag de ghcr.io/pingeso-civil/gestor-de-info-{api,migrate}
+#   AUDITORIA_VERSION       tag de ghcr.io/pingeso-civil/auditoria-{api,migrate}
+#
+# Bloqueo (17/12/2026): Gestor de Información y Auditoría no tienen imágenes públicas en GHCR.
+# scripts/e2e-integracion.sh las construye desde la release hito-2 de cada grupo solo si no se
+# pueden descargar, y lo deja registrado en la evidencia (ver docs/integracion-hito-3.md).
 
 name: plantillas-integracion
 
@@ -111,6 +118,9 @@ services:
       AUTH_JWKS_URL: http://usuarios-roles-api:8080/.well-known/jwks.json
       AUTH_ISSUER: pingeso-identidad
       AUTH_AUDIENCE: pingeso
+      # Plantillas solo envía eventos a Auditoría; un fallo de Auditoría no bloquea la operación.
+      AUDITORIA_URL: http://auditoria-api:8080
+      AUDITORIA_TIMEOUT: 3s
     ports:
       - "127.0.0.1:${PLANTILLAS_PORT:-5100}:8000"
     depends_on:
@@ -164,15 +174,103 @@ services:
       FRONTEND_URL: http://localhost:5110
       AUTH_JWKS_URL: http://usuarios-roles-api:8080/.well-known/jwks.json
       PLANTILLAS_URL: http://plantillas-api:8000
-      # Gestor de Información (G2) no participa en este flujo: los datos van en la solicitud.
-      # Reportes exige la variable al arrancar; sin G2 cualquier origen.lote_id falla con 502.
-      GESTOR_INFORMACION_URL: http://gestor-informacion.no-integrado.invalid:8080
+      GESTOR_INFORMACION_URL: http://gestor-de-info-api:8080
     ports:
       - "127.0.0.1:${REPORTES_PORT:-5111}:8080"
     depends_on:
       reportes-migrate:
         condition: service_completed_successfully
     networks: [datos-reportes, servicios]
+
+  # ── Gestor de Información (G2): proveedor de lotes para Reportes ────────────────────
+  gestor-de-info-db:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: gestor_info
+      POSTGRES_DB: gestor_info
+      POSTGRES_PASSWORD: ${INTEGRACION_DB_PASSWORD:-integracion-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gestor_info -d gestor_info"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [datos-gestor]
+
+  gestor-de-info-migrate:
+    image: ghcr.io/pingeso-civil/gestor-de-info-migrate:${GESTOR_VERSION:-hito-2}
+    environment:
+      DATABASE_URL: postgres://gestor_info:${INTEGRACION_DB_PASSWORD:-integracion-local}@gestor-de-info-db:5432/gestor_info?sslmode=disable
+    depends_on:
+      gestor-de-info-db:
+        condition: service_healthy
+    restart: "no"
+    networks: [datos-gestor]
+
+  gestor-de-info-api:
+    image: ghcr.io/pingeso-civil/gestor-de-info-api:${GESTOR_VERSION:-hito-2}
+    environment:
+      API_PORT: "8080"
+      API_ENV: test
+      API_MOCKS: "false"
+      TZ: America/Santiago
+      DATABASE_URL: postgres://gestor_info:${INTEGRACION_DB_PASSWORD:-integracion-local}@gestor-de-info-db:5432/gestor_info?sslmode=disable
+      FRONTEND_URL: http://localhost:5120
+      AUTH_JWKS_URL: http://usuarios-roles-api:8080/.well-known/jwks.json
+      IDENTIDAD_URL: http://usuarios-roles-api:8080
+    ports:
+      - "127.0.0.1:${GESTOR_PORT:-5121}:8080"
+    depends_on:
+      gestor-de-info-migrate:
+        condition: service_completed_successfully
+    networks: [datos-gestor, servicios]
+
+  # ── Auditoría: recibe los eventos de Plantillas ─────────────────────────────────────
+  auditoria-db:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: auditoria
+      POSTGRES_DB: auditoria
+      POSTGRES_PASSWORD: ${INTEGRACION_DB_PASSWORD:-integracion-local}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auditoria -d auditoria"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [datos-auditoria]
+
+  auditoria-migrate:
+    image: ghcr.io/pingeso-civil/auditoria-migrate:${AUDITORIA_VERSION:-hito-2}
+    environment:
+      DATABASE_URL: postgres://auditoria:${INTEGRACION_DB_PASSWORD:-integracion-local}@auditoria-db:5432/auditoria?sslmode=disable
+    depends_on:
+      auditoria-db:
+        condition: service_healthy
+    restart: "no"
+    networks: [datos-auditoria]
+
+  auditoria-api:
+    image: ghcr.io/pingeso-civil/auditoria-api:${AUDITORIA_VERSION:-hito-2}
+    # Auditoría descarga el JWKS de Usuarios al arrancar y termina si aún no responde:
+    # se reintenta hasta que Usuarios esté listo.
+    restart: on-failure:10
+    environment:
+      API_PORT: "8080"
+      API_ENV: test
+      DATABASE_URL: postgres://auditoria:${INTEGRACION_DB_PASSWORD:-integracion-local}@auditoria-db:5432/auditoria?sslmode=disable
+      FRONTEND_URL: http://localhost:5181
+      AUTH_JWKS_URL: http://usuarios-roles-api:8080/.well-known/jwks.json
+      AUTH_ISSUER: pingeso-identidad
+      AUTH_AUDIENCE: pingeso
+      PLANTILLAS_URL: http://plantillas-api:8000
+      REPORTES_URL: http://reportes-api:8080
+      GESTOR_INFORMACION_URL: http://gestor-de-info-api:8080
+      USUARIOS_ROLES_URL: http://usuarios-roles-api:8080
+    ports:
+      - "127.0.0.1:${AUDITORIA_PORT:-5180}:8080"
+    depends_on:
+      auditoria-migrate:
+        condition: service_completed_successfully
+    networks: [datos-auditoria, servicios]
 
 secrets:
   jwt:
@@ -185,4 +283,8 @@ networks:
   datos-plantillas:
     internal: true
   datos-reportes:
+    internal: true
+  datos-gestor:
+    internal: true
+  datos-auditoria:
     internal: true

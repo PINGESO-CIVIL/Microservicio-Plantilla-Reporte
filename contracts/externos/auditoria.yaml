@@ -1,0 +1,1442 @@
+# Contrato de Auditoría (PINGESO-CIVIL/Auditoria)
+# Release: hito-2 · info.version 1.0.0 · commit 2ac9bea39deff501184a254ee4d866d18b17ae0e
+# Copia del asset openapi.yaml de esa release, sin cambios de contenido: solo se agregó este encabezado.
+openapi: 3.1.0
+info:
+  title: API de Auditoría de Eventos
+  description: >-
+    API genérica para recibir, almacenar y consultar logs estructurados de eventos
+    provenientes de distintos servicios de un ecosistema, y entregar información
+    agregada para alimentar un dashboard de auditoría y monitoreo.
+  version: 1.0.0
+  contact:
+    name: Equipo de Desarrollo
+
+servers:
+  - url: http://localhost:5180
+    description: Entorno de desarrollo local (Docker Compose)
+  - url: http://localhost:8080
+    description: Entorno de desarrollo local (API directa)
+  - url: https://api.midominio.cl
+    description: Entorno de producción (reemplazar por el dominio correspondiente)
+
+tags:
+  - name: Eventos
+    description: Ingesta y consulta de logs estructurados de eventos
+  - name: Tableros
+    description: Métricas y series agregadas para visualizar la actividad del ecosistema
+  - name: Registros
+    description: Registros de prueba emitidos en memoria por el backend
+  - name: Salud
+    description: Verificaciones de salud y observabilidad mínima
+
+paths:
+  /healthz:
+    get:
+      tags:
+        - Salud
+      summary: Liveness check
+      description: Retorna 200 si el proceso del servicio se encuentra vivo y respondiendo.
+      operationId: getHealthz
+      x-permission: public
+      responses:
+        '200':
+          description: Servicio vivo
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+
+  /readyz:
+    get:
+      tags:
+        - Salud
+      summary: Readiness check
+      description: Retorna 200 si la base de datos PostgreSQL está conectada y lista para operar.
+      operationId: getReadyz
+      x-permission: public
+      responses:
+        '200':
+          description: Base de datos lista
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ready
+        '503':
+          description: Base de datos no disponible
+
+  /api/docs:
+    get:
+      tags:
+        - Salud
+      summary: Documentación interactiva de la API
+      description: Disponible únicamente en entornos de desarrollo.
+      operationId: getApiDocs
+      x-permission: public
+      responses:
+        '200':
+          description: Página HTML de documentación
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Documentación deshabilitada
+
+  /api/docs/openapi.yaml:
+    get:
+      tags:
+        - Salud
+      summary: Especificación OpenAPI publicada
+      operationId: getOpenApiSpec
+      x-permission: public
+      responses:
+        '200':
+          description: Contrato OpenAPI 3.1
+          content:
+            text/yaml:
+              schema:
+                type: string
+        '404':
+          description: Contrato no disponible
+
+  /api/v1/eventos:
+    post:
+      tags:
+        - Eventos
+      summary: Registra un evento
+      description: Recibe un log estructurado enviado por un servicio del ecosistema.
+      operationId: ingestEvent
+      x-permission: auditoria:operar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventRequest'
+      responses:
+        '202':
+          description: Evento recibido para su procesamiento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    get:
+      tags:
+        - Eventos
+      summary: Lista eventos registrados
+      description: Retorna eventos con filtros opcionales y paginación por cursor.
+      operationId: listEvents
+      x-permission: auditoria:consultar
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/LogLevel'
+        - $ref: '#/components/parameters/ServiceName'
+        - $ref: '#/components/parameters/EventType'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Eventos obtenidos exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/eventos/lotes:
+    post:
+      tags:
+        - Eventos
+      summary: Registra un lote de eventos
+      description: >-
+        Recibe múltiples logs estructurados en una sola petición. Es útil para
+        integraciones y procesos que envían grandes volúmenes de eventos.
+      operationId: ingestEventsBatch
+      x-permission: auditoria:operar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventBatchRequest'
+      responses:
+        '202':
+          description: Lote recibido para su procesamiento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventBatchAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/eventos/{id}:
+    get:
+      tags:
+        - Eventos
+      summary: Obtiene un evento específico
+      description: Busca un evento utilizando su identificador único.
+      operationId: getEventById
+      x-permission: auditoria:consultar
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Evento encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/tableros/resumen:
+    get:
+      tags:
+        - Tableros
+      summary: Obtiene un resumen de actividad
+      description: >-
+        Entrega métricas agregadas de los eventos registrados durante el período
+        indicado. Si no se especifica un período, considera todos los eventos
+        registrados.
+      operationId: getDashboardSummary
+      x-permission: auditoria:consultar
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Resumen del dashboard obtenido exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/tableros/linea-tiempo:
+    get:
+      tags:
+        - Tableros
+      summary: Obtiene la evolución temporal de los eventos
+      description: >-
+        Retorna conteos de eventos agrupados por intervalos de tiempo. De forma
+        opcional, permite separar las series por nivel de log o por servicio.
+      operationId: getDashboardTimeline
+      x-permission: auditoria:consultar
+      parameters:
+        - name: from
+          in: query
+          description: Inicio del período consultado, en formato ISO 8601.
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: '2026-10-30T00:00:00Z'
+        - name: to
+          in: query
+          description: Fin del período consultado, en formato ISO 8601.
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: '2026-10-30T23:59:59Z'
+        - name: interval
+          in: query
+          description: Tamaño de cada intervalo de agrupación.
+          required: false
+          schema:
+            type: string
+            enum: [minute, five_minutes, fifteen_minutes, hour, day]
+            default: hour
+        - name: group_by
+          in: query
+          description: Campo opcional para separar los resultados en distintas series.
+          required: false
+          schema:
+            type: string
+            enum: [none, level, service]
+            default: none
+      responses:
+        '200':
+          description: Serie temporal obtenida exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTimelineResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/registros/prueba:
+    get:
+      tags:
+        - Registros
+      summary: Consulta registros en el formato antiguo
+      description: Devuelve hasta 100 eventos persistidos en el formato antiguo. Para nuevas integraciones use /api/v1/eventos.
+      operationId: getLogsPrueba
+      deprecated: true
+      x-permission: auditoria:consultar
+      responses:
+        '200':
+          description: Eventos persistidos más recientes en el formato antiguo; la lista puede estar vacía.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LogPrueba'
+  /api/v1/events:
+    post:
+      tags:
+        - Eventos
+      summary: Registra un evento
+      description: Recibe un log estructurado enviado por un servicio del ecosistema.
+      operationId: ingestEventLegacy
+      x-permission: auditoria:operar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyEventRequest'
+      responses:
+        '202':
+          description: Evento recibido para su procesamiento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    get:
+      tags:
+        - Eventos
+      summary: Lista eventos registrados
+      description: Retorna eventos con filtros opcionales y paginación por cursor.
+      operationId: listEventsLegacy
+      x-permission: auditoria:consultar
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/LogLevel'
+        - $ref: '#/components/parameters/LegacyServiceName'
+        - $ref: '#/components/parameters/LegacyEventType'
+        - $ref: '#/components/parameters/LegacyRequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/LegacyCursor'
+      responses:
+        '200':
+          description: Eventos obtenidos exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyEventListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/events/batch:
+    post:
+      tags:
+        - Eventos
+      summary: Registra un lote de eventos
+      description: >-
+        Recibe múltiples logs estructurados en una sola petición. Es útil para
+        integraciones y procesos que envían grandes volúmenes de eventos.
+      operationId: ingestEventsBatchLegacy
+      x-permission: auditoria:operar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyEventBatchRequest'
+      responses:
+        '202':
+          description: Lote recibido para su procesamiento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventBatchAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/events/{eventId}:
+    get:
+      tags:
+        - Eventos
+      summary: Obtiene un evento específico
+      description: Busca un evento utilizando su identificador único.
+      operationId: getEventByIdLegacy
+      x-permission: auditoria:consultar
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          description: Identificador único del evento.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Evento encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyEvent'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/dashboard/summary:
+    get:
+      tags:
+        - Tableros
+      summary: Obtiene un resumen de actividad
+      description: >-
+        Entrega métricas agregadas de los eventos registrados durante el período
+        indicado. Si no se especifica un período, considera todos los eventos
+        registrados.
+      operationId: getDashboardSummaryLegacy
+      x-permission: auditoria:consultar
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Resumen del dashboard obtenido exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/dashboard/timeline:
+    get:
+      tags:
+        - Tableros
+      summary: Obtiene la evolución temporal de los eventos
+      description: >-
+        Retorna conteos de eventos agrupados por intervalos de tiempo. De forma
+        opcional, permite separar las series por nivel de log o por servicio.
+      operationId: getDashboardTimelineLegacy
+      x-permission: auditoria:consultar
+      parameters:
+        - name: from
+          in: query
+          description: Inicio del período consultado, en formato ISO 8601.
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: '2026-10-30T00:00:00Z'
+        - name: to
+          in: query
+          description: Fin del período consultado, en formato ISO 8601.
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: '2026-10-30T23:59:59Z'
+        - name: interval
+          in: query
+          description: Tamaño de cada intervalo de agrupación.
+          required: false
+          schema:
+            type: string
+            enum: [minute, five_minutes, fifteen_minutes, hour, day]
+            default: hour
+        - name: group_by
+          in: query
+          description: Campo opcional para separar los resultados en distintas series.
+          required: false
+          schema:
+            type: string
+            enum: [none, level, service]
+            default: none
+      responses:
+        '200':
+          description: Serie temporal obtenida exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTimelineResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/logs/prueba:
+    get:
+      tags:
+        - Registros
+      summary: Consulta registros en el formato antiguo
+      description: Devuelve hasta 100 eventos persistidos en el formato antiguo. Para nuevas integraciones use /api/v1/eventos.
+      operationId: getLogsPruebaLegacy
+      deprecated: true
+      x-permission: auditoria:consultar
+      responses:
+        '200':
+          description: Eventos persistidos más recientes en el formato antiguo; la lista puede estar vacía.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LogPrueba'
+
+  /api/v1/formularios/auditoria:
+    get:
+      summary: Consulta el historial de cambios de Formularios
+      operationId: consultarAuditoriaFormularios
+      x-permission: auditoria:consultar
+      description: Consulta de solo lectura. Formularios requiere además el permiso formularios:administrar.
+      parameters:
+        - name: recurso
+          in: query
+          schema: {type: string, enum: [formulario, version, respuesta]}
+        - name: recurso_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: actor_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: accion
+          in: query
+          schema: {type: string, maxLength: 40, pattern: '^[a-z_]+$'}
+        - name: limite
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: desplazamiento
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 10000, default: 0}
+      responses:
+        '200':
+          description: Página del historial de Formularios
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, limite, desplazamiento, total]
+                properties:
+                  elementos:
+                    type: array
+                    items:
+                      type: object
+                      required: [accion, actor_id, ocurrido_en, recurso, recurso_id]
+                      properties:
+                        accion: {type: string}
+                        actor_id: {type: string, format: uuid}
+                        ocurrido_en: {type: string, format: date-time}
+                        recurso: {type: string}
+                        recurso_id: {type: string, format: uuid}
+                        request_id: {type: string}
+                  limite: {type: integer}
+                  desplazamiento: {type: integer}
+                  total: {type: integer}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Permisos insuficientes
+        '502':
+          description: Fallo de comunicación o respuesta inesperada del proveedor
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: Formularios no respondió dentro de cinco segundos
+
+  /api/v1/eventos/{id}/lote-gestor-informacion:
+    get:
+      summary: Consulta el resumen del lote de Gestor de Información vinculado al evento
+      operationId: consultarLoteGestorInformacion
+      x-permission: auditoria:consultar
+      description: Lectura externa con el permiso lotes:leer. El evento debe referenciar el lote en metadata.lote_id.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Resumen del lote vinculado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, creado_en, recibidos, aceptados, rechazados]
+                properties:
+                  id: {type: string, format: uuid}
+                  creado_en: {type: string, format: date-time}
+                  recibidos: {type: integer}
+                  aceptados: {type: integer}
+                  rechazados: {type: integer}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Permisos insuficientes
+        '404':
+          description: Evento o lote inexistente, o evento sin vínculo
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          description: Fallo de comunicación o respuesta inesperada del proveedor
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: El proveedor no respondió dentro de cinco segundos
+
+  /api/v1/eventos/{id}/extraccion-ocr:
+    get:
+      summary: Consulta la extracción OCR vinculada al evento
+      operationId: consultarExtraccionOCR
+      x-permission: auditoria:consultar
+      description: Lectura con el permiso extracciones:leer. El evento de extractor-ocr referencia el UUID en metadata.extraccion_id.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Resumen de la extracción vinculada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, estado, fecha_creacion]
+                properties:
+                  id: {type: string, format: uuid}
+                  estado: {type: string, enum: [procesando, completado, fallido]}
+                  fecha_creacion: {type: string, format: date-time}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Permisos insuficientes
+        '404':
+          description: Evento o extracción inexistente, o evento sin vínculo
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          description: Fallo de comunicación o respuesta inesperada del proveedor
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: El proveedor no respondió dentro de cinco segundos
+
+  /api/v1/eventos/{id}/documento:
+    get:
+      summary: Consulta el documento de Gestor Documental vinculado al evento
+      operationId: consultarDocumentoVinculado
+      x-permission: auditoria:consultar
+      description: Lectura con el permiso documentos:leer y el alcance de propietario del proveedor. El evento referencia el UUID en metadata.documento_id.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Resumen de metadatos del documento vinculado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, tipo, tamano, creado_en]
+                properties:
+                  id: {type: string, format: uuid}
+                  tipo: {type: string}
+                  tamano: {type: integer, minimum: 0, description: Tamaño en bytes}
+                  creado_en: {type: string, format: date-time}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Permisos insuficientes
+        '404':
+          description: Evento o documento inaccesible, o evento sin vínculo
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          description: Fallo de comunicación o respuesta inesperada del proveedor
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: El proveedor no respondió dentro de cinco segundos
+
+  /api/v1/eventos/{id}/reserva-booking:
+    get:
+      summary: Consulta la reserva de Booking vinculada al evento
+      operationId: consultarReservaBooking
+      x-permission: auditoria:consultar
+      description: Lectura de solo lectura con reservas:leer. El evento debe tener service bookingms y metadata.reserva_id con el UUID devuelto por Booking.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Resumen de la reserva accesible para el usuario autenticado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, recurso_id, inicio, termino, estado, version]
+                properties:
+                  id: {type: string, format: uuid}
+                  recurso_id: {type: string, format: uuid}
+                  inicio: {type: string, format: date-time}
+                  termino: {type: string, format: date-time}
+                  estado: {type: string, enum: [confirmed, cancelled]}
+                  version: {type: integer, minimum: 1}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Permisos insuficientes en Auditoría o Booking
+        '404':
+          description: Evento o reserva inexistente, ajena, o evento sin vínculo
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          description: Fallo de comunicación o respuesta inesperada de Booking
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: Booking no respondió dentro de cinco segundos
+
+  /api/v1/eventos/{id}/plantilla-reportes:
+    get:
+      summary: Consulta la plantilla de Reportes vinculada al evento
+      operationId: consultarPlantillaReportes
+      x-permission: auditoria:consultar
+      description: Lectura de solo lectura con plantillas:leer. El evento debe tener service ms-reportes y metadata.plantilla_id con el UUID de la plantilla.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Resumen de la plantilla vinculada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, nombre, version_actual, activo]
+                properties:
+                  id: {type: string, format: uuid}
+                  nombre: {type: string}
+                  version_actual: {type: integer, minimum: 1}
+                  activo: {type: boolean}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Permisos insuficientes en Auditoría o Plantillas
+        '404':
+          description: Evento o plantilla inexistente, o evento sin vínculo
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          description: Fallo de comunicación o respuesta inesperada de Plantillas
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: Plantillas no respondió dentro de cinco segundos
+
+  /api/v1/eventos/{id}/notificacion:
+    get:
+      summary: Consulta la notificación vinculada al evento
+      operationId: consultarNotificacionEvento
+      x-permission: auditoria:consultar
+      description: Consulta el historial de Notificaciones y filtra por metadata.notificacion_id. El proveedor no ofrece filtro por UUID; Auditoría no persiste su respuesta y devuelve solo estado y fecha, nunca destinatario, asunto o cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Resumen de la notificación vinculada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, estado]
+                properties:
+                  id: {type: string, format: uuid}
+                  estado: {type: string, enum: [pendiente, enviado_mock, enviado, fallido]}
+                  fecha_creacion: {type: string, format: date-time}
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Permiso insuficiente
+        '404':
+          description: Evento o notificación inexistente, o evento sin vínculo
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          description: Fallo de comunicación o respuesta inesperada de Notificaciones
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: Notificaciones no respondió dentro de cinco segundos
+  /api/v1/eventos/{id}/actor:
+    get:
+      summary: Consulta el usuario que registró el evento
+      operationId: consultarActorEvento
+      x-permission: auditoria:consultar
+      description: Requiere además usuarios:administrar. Usa el actor_subject interno guardado desde el sub del JWT y consulta GET /api/usuarios/{id}; ese identificador nunca se expone en el cuerpo general del evento.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Resumen mínimo del actor asociado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, correo, estado]
+                properties:
+                  id: {type: string, format: uuid}
+                  correo: {type: string, format: email}
+                  estado: {type: string, enum: [activo, bloqueado, inactivo]}
+        '401':
+          description: Sesión ausente o rechazada
+        '403':
+          description: Requiere auditoria:consultar y usuarios:administrar
+        '404':
+          description: Evento sin actor o usuario inexistente
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          description: Fallo de comunicación o respuesta inesperada de Usuarios y Roles
+        '503':
+          description: Consulta sin configurar o proveedor no disponible
+        '504':
+          description: Usuarios y Roles no respondió dentro de cinco segundos
+components:
+  parameters:
+    EventId:
+      name: id
+      in: path
+      required: true
+      description: Identificador único del evento.
+      schema:
+        type: string
+        format: uuid
+      example: 550e8400-e29b-41d4-a716-446655440000
+
+    From:
+      name: from
+      in: query
+      required: false
+      description: Inicio del período de consulta, en formato ISO 8601.
+      schema:
+        type: string
+        format: date-time
+      example: '2026-10-30T00:00:00Z'
+
+    To:
+      name: to
+      in: query
+      required: false
+      description: Fin del período de consulta, en formato ISO 8601.
+      schema:
+        type: string
+        format: date-time
+      example: '2026-10-30T23:59:59Z'
+
+    LogLevel:
+      name: level
+      in: query
+      required: false
+      description: Filtra eventos por nivel de severidad.
+      schema:
+        $ref: '#/components/schemas/LogLevel'
+
+    ServiceName:
+      name: service
+      in: query
+      required: false
+      description: Filtra eventos por el nombre del servicio que los generó.
+      schema:
+        type: string
+        maxLength: 128
+
+    EventType:
+      name: event_type
+      in: query
+      required: false
+      description: Filtra eventos por su tipo o categoría.
+      schema:
+        type: string
+        maxLength: 128
+
+    RequestId:
+      name: request_id
+      in: query
+      required: false
+      description: Filtra eventos asociados a una petición global o transacción.
+      schema:
+        type: string
+        maxLength: 128
+
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Cantidad máxima de eventos por página.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 50
+
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Cursor recibido en la respuesta anterior para continuar la paginación.
+      schema:
+        type: string
+        maxLength: 512
+        pattern: '^[A-Za-z0-9_-]+$'
+
+    LegacyServiceName:
+      name: service
+      in: query
+      required: false
+      description: Filtra eventos por el nombre del servicio que los generó.
+      schema:
+        type: string
+
+    LegacyEventType:
+      name: event_type
+      in: query
+      required: false
+      description: Filtra eventos por su tipo o categoría.
+      schema:
+        type: string
+
+    LegacyRequestId:
+      name: request_id
+      in: query
+      required: false
+      description: Filtra eventos asociados a una petición global o transacción.
+      schema:
+        type: string
+
+    LegacyCursor:
+      name: cursor
+      in: query
+      required: false
+      description: Cursor recibido en la respuesta anterior para continuar la paginación.
+      schema:
+        type: string
+
+  schemas:
+    LegacyEventRequest:
+      type: object
+      description: Datos estructurados enviados por el servicio que origina el evento.
+      required:
+        - timestamp
+        - level
+        - service
+        - event_type
+        - message
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Fecha y hora en que ocurrió el evento, en formato ISO 8601.
+          example: '2026-10-30T14:30:00Z'
+        level:
+          $ref: '#/components/schemas/LogLevel'
+        service:
+          type: string
+          description: Nombre del servicio que generó el evento.
+          example: servicio-autenticacion
+        event_type:
+          type: string
+          description: Categoría o nombre del evento.
+          example: user_login
+        message:
+          type: string
+          description: Descripción legible del evento.
+          example: Inicio de sesión de usuario exitoso.
+        request_id:
+          type: string
+          description: Identificador para relacionar eventos de una misma petición.
+          example: req_8f31a2
+        trace_id:
+          type: string
+          description: Identificador de trazabilidad distribuida, si está disponible.
+          example: trace_31c9bd
+        source:
+          type: string
+          description: Componente o módulo que originó el evento.
+          example: auth-controller
+        metadata:
+          type: object
+          description: Datos adicionales específicos del evento.
+          additionalProperties: true
+          example:
+            user_id: 'user-123'
+            outcome: success
+
+    LegacyEvent:
+      allOf:
+        - $ref: '#/components/schemas/LegacyEventRequest'
+        - type: object
+          required:
+            - event_id
+            - received_at
+          properties:
+            event_id:
+              type: string
+              description: Identificador asignado por el sistema al evento.
+              example: evt_01JBF8K7Q2M4X9
+            received_at:
+              type: string
+              format: date-time
+              description: Fecha y hora en que la API recibió el evento.
+              example: '2026-10-30T14:30:02Z'
+
+    LegacyEventListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegacyEvent'
+        pagination:
+          type: object
+          required:
+            - limit
+          properties:
+            limit:
+              type: integer
+              example: 50
+            next_cursor:
+              type: [string, 'null']
+              description: Cursor para obtener la siguiente página; null cuando no hay más resultados.
+              example: next_page_cursor
+
+    LegacyEventBatchRequest:
+      type: object
+      required:
+        - events
+      properties:
+        events:
+          type: array
+          minItems: 1
+          description: Conjunto de hasta 1000 eventos que se enviarán en una única petición.
+          items:
+            $ref: '#/components/schemas/LegacyEventRequest'
+
+    LogLevel:
+      type: string
+      description: Nivel de severidad del evento.
+      enum: [debug, info, warn, error, fatal]
+
+    EventRequest:
+      type: object
+      description: Datos estructurados enviados por el servicio que origina el evento.
+      required:
+        - timestamp
+        - level
+        - service
+        - event_type
+        - message
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Fecha y hora en que ocurrió el evento, en formato ISO 8601.
+          example: '2026-10-30T14:30:00Z'
+        level:
+          $ref: '#/components/schemas/LogLevel'
+        service:
+          type: string
+          description: Nombre del servicio que generó el evento.
+          minLength: 1
+          maxLength: 128
+          pattern: '\S'
+          example: servicio-autenticacion
+        event_type:
+          type: string
+          description: Categoría o nombre del evento.
+          minLength: 1
+          maxLength: 128
+          pattern: '\S'
+          example: user_login
+        message:
+          type: string
+          description: Descripción legible del evento.
+          minLength: 1
+          maxLength: 2048
+          pattern: '\S'
+          example: Inicio de sesión de usuario exitoso.
+        request_id:
+          type: string
+          description: Identificador para relacionar eventos de una misma petición.
+          maxLength: 128
+          example: req_8f31a2
+        trace_id:
+          type: string
+          description: Identificador de trazabilidad distribuida, si está disponible.
+          maxLength: 128
+          example: trace_31c9bd
+        source:
+          type: string
+          description: Componente o módulo que originó el evento.
+          maxLength: 128
+          example: auth-controller
+        metadata:
+          type: object
+          description: Datos adicionales específicos del evento.
+          additionalProperties: true
+          example:
+            user_id: 'user-123'
+            outcome: success
+
+    Event:
+      allOf:
+        - $ref: '#/components/schemas/EventRequest'
+        - type: object
+          required:
+            - event_id
+            - received_at
+          properties:
+            event_id:
+              type: string
+              format: uuid
+              description: Identificador asignado por el sistema al evento.
+              example: 550e8400-e29b-41d4-a716-446655440000
+            received_at:
+              type: string
+              format: date-time
+              description: Fecha y hora en que la API recibió el evento.
+              example: '2026-10-30T14:30:02Z'
+
+    EventBatchRequest:
+      type: object
+      required:
+        - events
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: Conjunto de eventos que se enviarán en una única petición.
+          example:
+            - timestamp: '2026-10-30T14:30:00Z'
+              level: info
+              service: api
+              event_type: login
+              message: ok
+          items:
+            $ref: '#/components/schemas/EventRequest'
+
+    EventAcceptedResponse:
+      type: object
+      required:
+        - event_id
+        - status
+        - received_at
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Identificador asignado al evento recibido.
+          example: 550e8400-e29b-41d4-a716-446655440000
+        status:
+          type: string
+          enum: [accepted]
+          example: accepted
+        received_at:
+          type: string
+          format: date-time
+          example: '2026-10-30T14:30:02Z'
+
+    EventBatchAcceptedResponse:
+      type: object
+      required:
+        - batch_id
+        - status
+        - accepted_count
+        - received_at
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+          description: Identificador asignado al lote recibido.
+          example: 550e8400-e29b-41d4-a716-446655440001
+        status:
+          type: string
+          enum: [accepted]
+          example: accepted
+        accepted_count:
+          type: integer
+          minimum: 0
+          description: Cantidad de eventos aceptados en el lote.
+          example: 250
+        received_at:
+          type: string
+          format: date-time
+          example: '2026-10-30T14:30:02Z'
+
+    EventListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        pagination:
+          type: object
+          required:
+            - limit
+          properties:
+            limit:
+              type: integer
+              example: 50
+            next_cursor:
+              type: [string, 'null']
+              description: Cursor para obtener la siguiente página; null cuando no hay más resultados.
+              example: next_page_cursor
+
+    DashboardSummaryResponse:
+      type: object
+      required:
+        - generated_at
+        - total_events
+        - by_level
+        - by_service
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+          description: Fecha y hora en que se generó el resumen.
+          example: '2026-10-30T14:35:00Z'
+        period:
+          type: object
+          description: Período considerado para calcular las métricas.
+          properties:
+            from:
+              type: [string, 'null']
+              format: date-time
+            to:
+              type: [string, 'null']
+              format: date-time
+        total_events:
+          type: integer
+          minimum: 0
+          description: Número total de eventos registrados en el período.
+          example: 12500
+        by_level:
+          type: array
+          description: Cantidad de eventos agrupados por nivel de severidad.
+          items:
+            $ref: '#/components/schemas/CountByKey'
+        by_service:
+          type: array
+          description: Cantidad de eventos agrupados por servicio de origen.
+          items:
+            $ref: '#/components/schemas/CountByKey'
+
+    CountByKey:
+      type: object
+      required:
+        - key
+        - count
+      properties:
+        key:
+          type: string
+          description: Nombre del nivel, servicio o categoría de agrupación.
+          example: info
+        count:
+          type: integer
+          minimum: 0
+          example: 8400
+
+    DashboardTimelineResponse:
+      type: object
+      required:
+        - interval
+        - series
+      properties:
+        period:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date-time
+            to:
+              type: string
+              format: date-time
+        interval:
+          type: string
+          enum: [minute, five_minutes, fifteen_minutes, hour, day]
+          example: hour
+        group_by:
+          type: string
+          enum: [none, level, service]
+          example: level
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimeSeries'
+
+    TimeSeries:
+      type: object
+      required:
+        - group
+        - points
+      properties:
+        group:
+          type: string
+          description: Valor de agrupación; por ejemplo, info, error o un nombre de servicio.
+          example: error
+        points:
+          type: array
+          items:
+            type: object
+            required:
+              - timestamp
+              - count
+            properties:
+              timestamp:
+                type: string
+                format: date-time
+                example: '2026-10-30T14:00:00Z'
+              count:
+                type: integer
+                minimum: 0
+                example: 42
+
+    LogPrueba:
+      type: object
+      required: [id, fecha, nivel, servicio, mensaje, es_prueba]
+      properties:
+        id:
+          type: string
+          example: LOG-PRUEBA-003
+        fecha:
+          type: string
+          format: date-time
+        nivel:
+          type: string
+          enum: [DEBUG, INFO, WARN, ERROR]
+        servicio:
+          type: string
+          example: api
+        mensaje:
+          type: string
+          example: Solicitud de prueba procesada correctamente
+        es_prueba:
+          type: boolean
+          const: true
+
+    ProblemDetails:
+      type: object
+      description: Payload de error estructurado conforme a RFC 9457 (Problem Details).
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri
+          example: about:blank
+        title:
+          type: string
+          example: Solicitud inválida
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          example: El campo timestamp debe tener formato ISO 8601.
+        instance:
+          type: string
+          example: /api/v1/eventos
+
+  responses:
+    BadRequest:
+      description: Petición mal formada o parámetros inválidos.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    ValidationError:
+      description: Los datos recibidos no cumplen con el esquema esperado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: No existe un evento con el identificador indicado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    InternalServerError:
+      description: Error interno durante la recepción o consulta de eventos.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
