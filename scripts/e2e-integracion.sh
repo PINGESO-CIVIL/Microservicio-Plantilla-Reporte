@@ -6,9 +6,12 @@
 #                           se construyen las imágenes de este checkout con el nombre de GHCR.
 #   USUARIOS_ROLES_VERSION  tag de usuarios-roles-{api,migrate} (por defecto el del compose).
 #   REPORTES_VERSION        tag de reportes-{api,migrate} (por defecto el del compose).
-#   REPORTES_MIGRATE_FALLBACK=1  si reportes-migrate no se puede descargar (bloqueo de G1),
-#                           la construye desde PINGESO-CIVIL/reportes@REPORTES_VERSION. Queda
-#                           registrado en la evidencia. Con 0 el E2E falla.
+#   GESTOR_VERSION          tag de gestor-de-info-{api,migrate} (por defecto hito-2).
+#   AUDITORIA_VERSION       tag de auditoria-{api,migrate} (por defecto hito-2).
+#   PROVEEDORES_FALLBACK=1  si una imagen de otro grupo no se puede descargar (reportes-migrate,
+#                           gestor-de-info-*, auditoria-*), se construye desde la release de ese
+#                           grupo y queda registrado en la evidencia. Con 0 el E2E falla.
+#                           (REPORTES_MIGRATE_FALLBACK se acepta como alias.)
 #   E2E_MUTACION=sin-idempotencia  quita la protección: el E2E tiene que fallar.
 #   E2E_ACTUALIZAR_GOLDEN=1 reescribe e2e/testdata/integracion/flujo.golden.json.
 #   KEEP=1                  no baja el entorno al terminar.
@@ -20,6 +23,9 @@ COMPOSE=(docker compose -f compose.integracion.yaml)
 export PLANTILLAS_VERSION=${PLANTILLAS_VERSION:-local}
 export REPORTES_VERSION=${REPORTES_VERSION:-ad635e8e9878933fb077eb1119d9a4c5e2eba501}
 export USUARIOS_ROLES_VERSION=${USUARIOS_ROLES_VERSION:-7ff3f26}
+export GESTOR_VERSION=${GESTOR_VERSION:-hito-2}
+export AUDITORIA_VERSION=${AUDITORIA_VERSION:-hito-2}
+PROVEEDORES_FALLBACK=${PROVEEDORES_FALLBACK:-${REPORTES_MIGRATE_FALLBACK:-1}}
 export PLANTILLAS_REVISION=${PLANTILLAS_REVISION:-$(git rev-parse HEAD)}
 export REPORTES_MIGRATE_ORIGEN="ghcr"
 LOGS=coverage/integracion
@@ -34,26 +40,38 @@ if [[ "$PLANTILLAS_VERSION" == local ]]; then
   docker build -q -t ghcr.io/pingeso-civil/plantillas-migrate:local -f db/migrate.Dockerfile . >/dev/null
 fi
 
-reportes_migrate="ghcr.io/pingeso-civil/reportes-migrate:$REPORTES_VERSION"
-# Siempre se intenta descargar: una copia local construida antes no prueba que la imagen sea pública.
-if ! docker pull -q "$reportes_migrate" >/dev/null 2>&1; then
-  if [[ "${REPORTES_MIGRATE_FALLBACK:-1}" != 1 ]]; then
-    echo "::error::$reportes_migrate no es accesible (bloqueo de G1, ver docs/integracion-hito-3.md)" >&2
+# Imagen de otro grupo: siempre se intenta descargar, porque una copia local construida antes no
+# prueba que la imagen sea pública. Si no se puede (bloqueo del proveedor), se construye desde su
+# release y se registra el origen. Uso: proveedor <imagen> <repo> <ref> <dockerfile> <variable>
+proveedor() {
+  local image=$1 repo=$2 ref=$3 dockerfile=$4 var=$5 scratch
+  if docker pull -q "$image" >/dev/null 2>&1; then
+    export "$var=ghcr"
+    return
+  fi
+  if [[ "$PROVEEDORES_FALLBACK" != 1 ]]; then
+    echo "::error::$image no es accesible (bloqueo del proveedor, ver docs/integracion-hito-3.md)" >&2
     exit 1
   fi
-  echo "::warning::$reportes_migrate no es accesible: se construye desde PINGESO-CIVIL/reportes@$REPORTES_VERSION (bloqueo de G1)" >&2
+  echo "::warning::$image no es accesible: se construye desde PINGESO-CIVIL/$repo@$ref" >&2
   scratch=$(mktemp -d)
   git -C "$scratch" init -q
-  git -C "$scratch" fetch -q --depth=1 https://github.com/PINGESO-CIVIL/reportes.git "$REPORTES_VERSION"
+  git -C "$scratch" fetch -q --depth=1 "https://github.com/PINGESO-CIVIL/$repo.git" "$ref"
   git -C "$scratch" checkout -q FETCH_HEAD
-  docker build -q -t "$reportes_migrate" -f "$scratch/apps/api/Dockerfile.migrate" "$scratch" >/dev/null
+  docker build -q -t "$image" -f "$scratch/$dockerfile" "$scratch" >/dev/null
   rm -rf "$scratch"
-  export REPORTES_MIGRATE_ORIGEN="build-local-por-bloqueo-g1"
-fi
+  export "$var=build-local-por-bloqueo:$repo@$ref"
+}
+
+proveedor "ghcr.io/pingeso-civil/reportes-migrate:$REPORTES_VERSION" reportes "$REPORTES_VERSION" apps/api/Dockerfile.migrate REPORTES_MIGRATE_ORIGEN
+proveedor "ghcr.io/pingeso-civil/gestor-de-info-migrate:$GESTOR_VERSION" gestor-de-info "$GESTOR_VERSION" apps/api/Dockerfile.migrate GESTOR_MIGRATE_ORIGEN
+proveedor "ghcr.io/pingeso-civil/gestor-de-info-api:$GESTOR_VERSION" gestor-de-info "$GESTOR_VERSION" apps/api/Dockerfile GESTOR_API_ORIGEN
+proveedor "ghcr.io/pingeso-civil/auditoria-migrate:$AUDITORIA_VERSION" Auditoria "$AUDITORIA_VERSION" apps/api/Dockerfile.migrate AUDITORIA_MIGRATE_ORIGEN
+proveedor "ghcr.io/pingeso-civil/auditoria-api:$AUDITORIA_VERSION" Auditoria "$AUDITORIA_VERSION" apps/api/Dockerfile AUDITORIA_API_ORIGEN
 
 cleanup() {
   status=$?
-  for service in usuarios-roles-api plantillas-api reportes-api; do
+  for service in usuarios-roles-api plantillas-api reportes-api gestor-de-info-api auditoria-api; do
     "${COMPOSE[@]}" logs --no-log-prefix "$service" > "$LOGS/$service.log" 2>&1 || true
   done
   "${COMPOSE[@]}" images --format json > "$LOGS/imagenes.json" 2>/dev/null || true

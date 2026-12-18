@@ -14,6 +14,9 @@
     "reintento_mismo_id": true,
     "plantillas_totales": 1
   },
+  "auditoria": {
+    "eventos_plantilla_creada": 1
+  },
   "flujo": {
     "estado": 200,
     "content_type": "application/pdf",
@@ -25,6 +28,15 @@
     "plantillas": true,
     "usuarios_roles": true,
     "log_saliente_plantillas_a_usuarios": true
+  },
+  "flujo_lote": {
+    "estado": 200,
+    "content_type": "application/pdf",
+    "es_pdf": true,
+    "request_id_devuelto": true,
+    "traza_reportes": true,
+    "traza_gestor": true,
+    "traza_plantillas": true
   },
   "permisos": {
     "reporte_sin_plantillas_leer": {
@@ -45,6 +57,10 @@
     "problem_status_coherente": true,
     "respuesta_acotada": true
   },
+  "falla_auditoria_detenida": {
+    "actualizacion": 200,
+    "respuesta_acotada": true
+  },
   "falla_usuarios_detenido": {
     "plantillas_lectura_con_jwks_en_cache": 200,
     "plantillas_lectura_sin_jwks_en_cache": {
@@ -57,6 +73,6 @@
   "estado_final": {
     "reporte_tras_recuperacion": 200,
     "plantillas_totales": 1,
-    "version_actual": 1
+    "version_actual": 2
   }
 }
