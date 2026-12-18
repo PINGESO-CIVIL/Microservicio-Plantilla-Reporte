@@ -7,7 +7,7 @@ existen en la base efímera del entorno integrado.
 
 - Docker Compose v2, Git Bash (o Linux/macOS), OpenSSL y Python 3.12 o superior.
 - `python3 -m pip install -r e2e/requirements-integracion.txt`
-- Puertos libres en loopback: 5100 (API Plantillas), 5101 (frontend), 5111 (Reportes) y 5161 (Usuarios).
+- Puertos libres en loopback: 5100 (API Plantillas), 5101 (frontend), 5111 (Reportes), 5121 (Gestor de Información), 5161 (Usuarios) y 5180 (Auditoría).
 
 ## 1. Levantar el entorno desde cero
 
@@ -19,9 +19,9 @@ PLANTILLAS_VERSION=hito-3 docker compose -f compose.integracion.yaml up -d
 docker compose -f compose.integracion.yaml ps
 ```
 
-**Resultado esperado:** los tres `*-migrate` terminan con `Exited (0)` y `usuarios-roles-api`, `plantillas-api`, `reportes-api` y `plantillas-web` quedan `running`. `curl -s localhost:5100/readyz` responde `{"status":"ready"}`.
+**Resultado esperado:** los cinco `*-migrate` terminan con `Exited (0)` y `usuarios-roles-api`, `plantillas-api`, `reportes-api`, `gestor-de-info-api`, `auditoria-api` y `plantillas-web` quedan `running` (Auditoría puede reiniciarse una vez mientras Usuarios arranca). `curl -s localhost:5100/readyz` responde `{"status":"ready"}`.
 
-> Mientras `reportes-migrate` no sea pública (bloqueo de G1), ejecuta antes `bash scripts/e2e-integracion.sh` una vez con `KEEP=1`: construye esa imagen desde el SHA fijado de Reportes y deja el entorno arriba.
+> Mientras `reportes-migrate`, `gestor-de-info-*` y `auditoria-*` no sean públicas, ejecuta antes `KEEP=1 bash scripts/e2e-integracion.sh` una vez: construye esas imágenes desde la versión fijada de cada grupo y deja el entorno arriba.
 
 ## 2. Sembrar datos por las APIs de cada dueño
 
@@ -29,7 +29,7 @@ docker compose -f compose.integracion.yaml ps
 python3 e2e/integracion.py seed
 ```
 
-**Resultado esperado:** «Seed listo». Por la API de roles de Usuarios se crean el rol `plantillas_reportes_demo` (`plantillas:leer`, `plantillas:operar`, `reportes:generar`) y el rol `reportes_sin_plantillas` (solo `reportes:generar`), y sus usuarios. No se escribe en ninguna base.
+**Resultado esperado:** «Seed listo». Por la API de roles de Usuarios se crean el rol `plantillas_reportes_demo` (`plantillas:leer`, `plantillas:operar`, `reportes:generar`, `auditoria:operar`, `auditoria:consultar`, `lotes:leer`, `lotes:operar`, `registros:leer`) y el rol `reportes_sin_plantillas` (solo `reportes:generar`), y sus usuarios. No se escribe en ninguna base.
 
 | Usuario | Contraseña de prueba | Para qué |
 | --- | --- | --- |

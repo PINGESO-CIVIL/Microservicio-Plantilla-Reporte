@@ -24,7 +24,7 @@ La rama local `entrega/hito-1` conserva la versión simulada para la primera ent
 
 ## Para los servicios que nos consumen
 
-Plantillas depende solo de su PostgreSQL y del JWKS de **Usuarios y Roles**. Hoy lo consume **Reportes (G1)** con `GET /api/v1/plantillas/{id}`, reenviando el JWT del usuario y el `X-Request-Id`.
+Plantillas depende de su PostgreSQL, del JWKS de **Usuarios y Roles** y de **Auditoría** (solo envío de eventos, sin bloquear). Hoy lo consume **Reportes (G1)** con `GET /api/v1/plantillas/{id}`, reenviando el JWT del usuario y el `X-Request-Id`.
 
 | Qué | Valor |
 | --- | --- |
@@ -35,7 +35,7 @@ Plantillas depende solo de su PostgreSQL y del JWKS de **Usuarios y Roles**. Hoy
 | Permisos | `plantillas:leer` para leer y `plantillas:operar` para escribir; `plantillas:administrar` amplía el alcance a recursos ajenos |
 | Escrituras | `Idempotency-Key` opcional en `POST` y `PUT`; reintentar con la misma clave no duplica |
 
-Variables de la API: `DATABASE_URL` (obligatoria), `AUTH_JWKS_URL` (HTTPS, o HTTP solo con `API_ENV=dev`), `AUTH_ISSUER`, `AUTH_AUDIENCE`, `API_ENV` (`dev` o `prod`), `HTTP_ADDR` (por defecto `:8000`), `DATABASE_TIMEOUT` (por defecto `5s`, máximo `30s`) y `APP_VERSION`. Si falta o es inválida alguna, el proceso termina al arrancar.
+Variables de la API: `DATABASE_URL` (obligatoria), `AUTH_JWKS_URL` (HTTPS, o HTTP solo con `API_ENV=dev`), `AUTH_ISSUER`, `AUTH_AUDIENCE`, `API_ENV` (`dev` o `prod`), `HTTP_ADDR` (por defecto `:8000`), `DATABASE_TIMEOUT` (por defecto `5s`, máximo `30s`), `AUDITORIA_URL` (obligatoria, HTTPS o HTTP solo con `API_ENV=dev`), `AUDITORIA_TIMEOUT` (por defecto `5s`, máximo `30s`) y `APP_VERSION`. Si falta o es inválida alguna, el proceso termina al arrancar.
 
 Para consumir desde npm, agrega `@pingeso-civil:registry=https://npm.pkg.github.com` a tu `.npmrc` y ejecuta `npm install @pingeso-civil/plantillas-ui vue`. Importa los estilos con `import "@pingeso-civil/plantillas-ui/style.css"`.
 
