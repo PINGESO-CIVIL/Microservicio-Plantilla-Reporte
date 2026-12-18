@@ -9,6 +9,7 @@ dist/
 .vite/
 *.tsbuildinfo
 certs/
+certs/key.pem
 
 # Binarios y resultados de pruebas
 bin/
