@@ -25,7 +25,7 @@
 
 ## Fallas entre servicios (Hito 3)
 
-Flujo integrado: el usuario inicia sesión en **Usuarios y Roles**, **Reportes** pide la plantilla a **Plantillas** con el JWT del usuario y genera el PDF. Plantillas no escribe en otros servicios; su único proveedor en ejecución es el JWKS de Usuarios. Cada fila se verifica con `bash scripts/e2e-integracion.sh` contra [`e2e/testdata/integracion/flujo.golden.json`](../e2e/testdata/integracion/flujo.golden.json) (la clave del golden va entre paréntesis).
+Flujo integrado con los 5 servicios: el usuario inicia sesión en **Usuarios y Roles**, **Reportes** lee el lote en **Gestor de Información** y pide la plantilla a **Plantillas** con el JWT del usuario y genera el PDF. Plantillas envía sus eventos a **Auditoría** en un solo sentido; sus proveedores en ejecución son el JWKS de Usuarios y Auditoría. Cada fila se verifica con `bash scripts/e2e-integracion.sh` contra [`e2e/testdata/integracion/flujo.golden.json`](../e2e/testdata/integracion/flujo.golden.json) (la clave del golden va entre paréntesis).
 
 | Falla | Protección | Verificación |
 | --- | --- | --- |
@@ -40,4 +40,6 @@ Flujo integrado: el usuario inicia sesión en **Usuarios y Roles**, **Reportes**
 | Plantillas responde fuera de contrato | Contrato publicado y validado en el E2E; oasdiff contra `hito-2` impide cambios incompatibles | `contrato.plantillas_obtener` y paso de contrato del job `calidad` |
 | Reintento de escritura duplicada desde un consumidor | `Idempotency-Key` persistida en la misma transacción que la escritura | El reintento devuelve el mismo id y queda una sola plantilla (`idempotencia`). Sin la clave el E2E falla: `E2E_MUTACION=sin-idempotencia` |
 | Traza perdida entre servicios | Se acepta y reenvía el `X-Request-Id` del llamador (`[A-Za-z0-9._-]{1,128}`, igual que Usuarios) y cada llamada saliente se registra con `servicio_destino`, `ruta`, `estado` y `duracion_ms` | El mismo ID aparece en Reportes, Plantillas y Usuarios (`trazabilidad`) |
-| Imagen de un proveedor inaccesible | Versiones fijadas en `compose.integracion.yaml`; el script avisa el bloqueo y lo registra en la evidencia | `reportes-migrate` hoy da 403: `REPORTES_MIGRATE_ORIGEN` en `coverage/e2e-integracion.json` |
+| Auditoría caída durante una escritura | Envío asíncrono con timeout (`AUDITORIA_TIMEOUT`, 3 s en el entorno integrado) y tope de pendientes; la escritura no espera ni se revierte | Auditoría detenida: la actualización responde 200 en menos de 9 s (`falla_auditoria_detenida`) |
+| Evento de auditoría duplicado por un reintento | La respuesta idempotente se reproduce sin volver a emitir el evento | Tras el reintento con la misma `Idempotency-Key`, Auditoría tiene un solo `plantilla.creada` (`auditoria`) |
+| Imagen de un proveedor inaccesible | Versiones fijadas en `compose.integracion.yaml`; el script avisa el bloqueo y lo registra en la evidencia | `reportes-migrate`, `gestor-de-info-*` y `auditoria-*` hoy dan 403: `*_ORIGEN` en `coverage/e2e-integracion.json` |
