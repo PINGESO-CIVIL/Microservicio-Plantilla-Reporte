@@ -39,12 +39,29 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if t.Log != nil {
 		if err != nil {
-			t.Log.Warn("llamada saliente fallida", append(attrs, "falla", Classify(err))...)
+			t.Log.Warn("llamada saliente fallida", append(attrs, "falla", classifyRequest(req, err))...)
 		} else {
 			t.Log.Info("llamada saliente", attrs...)
 		}
 	}
 	return res, err
+}
+
+// classifyRequest prioriza el plazo y el contexto de la petición sobre el error del transporte.
+// Cuando vence el Timeout del http.Client, el transporte devuelve «request canceled» (un error
+// genérico) y el contexto puede no estar cancelado todavía: el cliente cierra antes req.Cancel.
+// Por eso un plazo ya vencido cuenta como timeout aunque el contexto aún no lo refleje.
+func classifyRequest(req *http.Request, err error) string {
+	if deadline, ok := req.Context().Deadline(); ok && !time.Now().Before(deadline) {
+		return "timeout"
+	}
+	switch ctxErr := req.Context().Err(); {
+	case errors.Is(ctxErr, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(ctxErr, context.Canceled):
+		return "cancelada"
+	}
+	return Classify(err)
 }
 
 // Classify reduce el error de transporte a una categoría sin detalles internos.
