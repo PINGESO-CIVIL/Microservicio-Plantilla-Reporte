@@ -216,7 +216,15 @@ jobs:
           ghcr.io/gitleaks/gitleaks:v8.28.0 git --redact --log-opts="--all" .
       - name: Trivy (repositorio)
         if: success() || failure()
-        run: docker run --rm -v "$PWD:/repo" "$TRIVY_IMAGE" fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /repo
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /repo 2>&1 | tee trivy-repositorio.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-repositorio
+          path: trivy-repositorio.txt
+          if-no-files-found: error
 
 
   imagen:
@@ -235,10 +243,19 @@ jobs:
       - run: docker build -t plantillas-migrate:ci -f db/migrate.Dockerfile .
       - run: docker build -t plantillas-postgres:ci -f db/postgres.Dockerfile .
       - name: Trivy (imágenes)
+        shell: bash
         run: |
+          status=0
           for image in plantillas-api:ci plantillas-web:ci plantillas-migrate:ci plantillas-postgres:ci; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image" 2>&1 | tee "trivy-${image%:*}.txt" || status=1
           done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-imagenes
+          path: trivy-plantillas-*.txt
+          if-no-files-found: error
       - name: Trivy (secretos en imágenes)
         shell: bash
         run: |

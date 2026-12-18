@@ -1,0 +1,25 @@
+name: E2E sin Idempotency-Key (fallo esperado)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  mutacion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install -r e2e/requirements-integracion.txt
+      - name: Reintentar la escritura sin clave de idempotencia
+        shell: bash
+        env:
+          E2E_MUTACION: sin-idempotencia
+        run: bash scripts/e2e-integracion.sh 2>&1 | tee mutacion.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutacion-idempotencia
+          path: mutacion.log
+          if-no-files-found: error

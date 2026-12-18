@@ -1,6 +1,6 @@
 # Checklist del Hito 3 · Integración (entrega 08/01/2027)
 
-Estado al 17/12/2026, revisado sobre la rama `hito-3/integracion` con los 5 servicios del laboratorio (Usuarios y Roles, Plantillas, Reportes, Gestor de Información y Auditoría).
+Estado al 18/12/2026, revisado sobre `main` (`31b2916`) con los 5 servicios del laboratorio (Usuarios y Roles, Plantillas, Reportes, Gestor de Información y Auditoría).
 Leyenda: ✅ hecho y verificado en local · ⏳ hecho en el repositorio, falta push, permisos o el run del tag · ❌ pendiente · 🔒 bloqueado por otro grupo.
 
 ## 0. Paso previo obligatorio
@@ -77,15 +77,13 @@ Leyenda: ✅ hecho y verificado en local · ⏳ hecho en el repositorio, falta p
 
 ## 10. Formato de entrega
 
-- ❌ PR `hito-3/integracion` → `main` fusionado, con el pipeline en verde.
+- ✅ PR [#33](https://github.com/PINGESO-CIVIL/Microservicio-Plantilla-Reporte/pull/33) fusionado en `main`. Verificar por separado el CI del SHA de entrega.
 - ❌ Tag `hito-3` sobre ese commit de `main`. Los tags son protegidos, así que se crea solo con todo en verde.
 - ❌ Release con `openapi.yaml`, SBOM CycloneDX y `compose.integracion.yaml`, con las versiones de los proveedores en las notas (`docs/releases/hito-3.md`).
 - ❌ Issue con la plantilla «Entrega Hito 3», enlazando la release y los issues de integración.
 
-## Ramas
+## Evidencia reproducible
 
-- `hito-3/integracion`: todo el trabajo del Hito 3. Va a `main` por PR.
-- `origin/feat/hito3-auditoria` (Sofía): cliente hacia MS Auditoría. Su historia estaba reescrita (mismos árboles, otros SHA), así que se integró en `hito-3/integracion` con *cherry-pick* de sus 6 commits, que conservan su autoría. Se resolvieron los conflictos en `server.go` y `docs/arquitectura.md`.
-- `feature/hito2-7-jwks-verificacion`: ya está en `main` (`jwks_availability_test.go` idéntico).
-- `feature/hito2-8-escritura-web` y `fix/hito2-9-migrador-e2e`: sustituidas por `test/hito2-validacion-conjunta` (PR #31).
-- `main` y `entrega/hito-2` locales: historia anterior a la reescritura. No se suben.
+- Descargar los artefactos `trivy-repositorio` y `trivy-imagenes` del CI del SHA evaluado. Revisar también Gitleaks y el paso de secretos en imágenes.
+- Ejecutar manualmente **E2E sin Idempotency-Key (fallo esperado)** sobre ese mismo SHA. Solo sirve como evidencia un fallo por «idempotencia: el reintento creó un duplicado (2 plantillas, esperada 1)». Adjuntar el enlace y `mutacion.log`. Un fallo de descarga o arranque no demuestra la protección.
+- Contrastar el resultado con el golden y la traza del artefacto `e2e-integracion`. No publicar claves, cookies ni tokens.
