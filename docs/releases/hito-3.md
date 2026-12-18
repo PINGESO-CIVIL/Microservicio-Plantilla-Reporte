@@ -31,7 +31,7 @@ Completar antes de publicar (los genera CI en el run del tag):
 - Digests de `plantillas-api` y `plantillas-migrate` (`imagenes.txt`):
 - Run verde, Quality Gate y E2E integrado:
 - Run rojo de la mutación sin `Idempotency-Key` (paso del job `integracion`):
-- Issues de integración: <!-- reportes#…, usuarios-roles#… -->
+- Issues de integración: [reportes#12](https://github.com/PINGESO-CIVIL/reportes/issues/12), [usuarios-roles#99](https://github.com/PINGESO-CIVIL/usuarios-roles/issues/99), [gestor-de-info#88](https://github.com/PINGESO-CIVIL/gestor-de-info/issues/88), [Auditoria#3](https://github.com/PINGESO-CIVIL/Auditoria/issues/3)
 
 ## Adjuntos
 
