@@ -4,6 +4,9 @@ Plantillas de Reporte es **productor** de eventos: envía a Auditoría y no guar
 (la tabla `auditoria_plantillas` se elimina en la migración `00003`). Siguiendo DAS §2 la
 dependencia es en un solo sentido; Auditoría consulta `GET /healthz` de este servicio.
 
+El contrato de lo que se envía está en [`contracts/openapi.yaml`](../contracts/openapi.yaml): `webhooks.eventoAuditoria`
+(cuerpo, cabeceras y comportamiento ante fallos) y `x-eventos-auditoria` en cada operación que emite eventos.
+
 ## Configuración
 
 | Variable | Valor local | Descripción |
