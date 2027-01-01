@@ -15,8 +15,14 @@ existen en la base efímera del entorno integrado.
 docker compose -f compose.integracion.yaml down -v          # parte limpia
 mkdir -p .secretos
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out .secretos/jwt.pem
+chmod 644 .secretos/jwt.pem   # Usuarios la lee con un usuario que no es root
+MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -sha256 -days 30 -nodes \
+  -keyout .secretos/web-key.pem -out .secretos/web-cert.pem \
+  -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost'
 PLANTILLAS_VERSION=hito-3 docker compose -f compose.integracion.yaml up -d
 docker compose -f compose.integracion.yaml ps
+# esperar a los cinco servicios antes de seguir
+for p in 5161 5100 5111 5121 5180; do until curl -sf -o /dev/null localhost:$p/readyz; do sleep 1; done; done; echo "entorno listo"
 ```
 
 **Resultado esperado:** los cinco `*-migrate` terminan con `Exited (0)` y `usuarios-roles-api`, `plantillas-api`, `reportes-api`, `gestor-de-info-api`, `auditoria-api` y `plantillas-web` quedan `running` (Auditoría puede reiniciarse una vez mientras Usuarios arranca). `curl -s localhost:5100/readyz` responde `{"status":"ready"}`.
@@ -54,17 +60,40 @@ curl -s -o reporte.pdf -w '%{http_code} %{content_type}\n' localhost:5111/api/re
 
 **Resultado esperado:** `200 application/pdf` y `reporte.pdf` con el título «Resumen». Repetir el `POST` de plantillas con la misma `Idempotency-Key` devuelve el mismo `id`, sin duplicados.
 
-También desde el frontend: http://localhost:5101 usa los microcomponentes contra la API real. La sesión de navegador usa el proxy HTTPS descrito en `apps/web/README.md`.
+> El JWT dura 15 minutos. Si un `curl` responde 401, vuelve a ejecutar la línea de `TOKEN`.
+
+### Desde los microcomponentes (lo que pide la pauta)
+
+1. Abre https://localhost:5101 y acepta el certificado de prueba.
+2. Inicia sesión con `demo-plantillas@integracion.invalid` (Usuarios y Roles).
+3. Crea una plantilla, edítala y abre su historial de versiones (Plantillas; cada escritura envía un evento a Auditoría).
+4. El PDF se genera en Reportes con el `curl` anterior, usando el id de la plantilla creada en la interfaz.
 
 ## 4. Trazabilidad por `X-Request-Id`
 
+Reiniciar Plantillas vacía su caché de JWKS. Así, la petición del reporte pasa por Reportes, por
+Plantillas y por Usuarios con un único `X-Request-Id`.
+
 ```bash
+docker compose -f compose.integracion.yaml restart plantillas-api
+until curl -sf -o /dev/null localhost:5100/readyz; do sleep 1; done
+curl -s -o reporte.pdf -w '%{http_code} %{content_type}\n' localhost:5111/api/reportes \
+  -H "Authorization: Bearer $TOKEN" -H 'X-Request-Id: demo-traza-0002' -H 'Content-Type: application/json' \
+  -d "{\"formato\":\"pdf\",\"origen\":{\"plantilla_id\":\"$ID\"},\"datos\":[{\"codigo\":\"DOC-001\"}]}"
 for s in reportes-api plantillas-api usuarios-roles-api; do
-  docker compose -f compose.integracion.yaml logs --no-log-prefix $s | grep demo-traza-0001
+  echo "== $s"; docker compose -f compose.integracion.yaml logs --no-log-prefix $s | grep demo-traza-0002
 done
 ```
 
-**Resultado esperado:** una línea en Reportes (`POST /api/reportes`) y una en Plantillas (`GET /api/v1/plantillas/{id}`), ambas con el mismo `request_id`. Si Plantillas tuvo que descargar el JWKS, también aparecen su `llamada saliente` (`servicio_destino=usuarios-roles`, `ruta`, `estado`, `duracion_ms`) y la línea de Usuarios. Para forzar esa descarga, ejecuta `docker compose -f compose.integracion.yaml restart plantillas-api` antes del paso 3.
+**Resultado esperado:** el mismo `request_id` en los tres servicios: Reportes (`POST /api/reportes`), Plantillas (`GET /api/v1/plantillas/{id}` y su `llamada saliente` a `usuarios-roles`, con `ruta`, `estado` y `duracion_ms`) y Usuarios (`GET /.well-known/jwks.json`).
+
+Auditoría escribe en su log la huella `sha256:` del identificador, pero el evento conserva el original. Para
+mostrar que la traza llega hasta ahí, busca el `request_id` de la creación en la respuesta de:
+
+```bash
+curl -s "localhost:5180/api/v1/events?service=plantilla-reporte&event_type=plantilla.creada" \
+  -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
+```
 
 ## 5. Detener un proveedor durante la operación
 
@@ -76,7 +105,22 @@ docker compose -f compose.integracion.yaml start plantillas-api
 
 **Resultado esperado:** con Plantillas detenido, Reportes responde `502 application/problem+json` en menos de 9 s, sin colgarse ni generar un PDF a medias. Al levantarlo, el mismo `curl` vuelve a `200` y Plantillas sigue con una sola plantilla en versión 1.
 
-Variante del proveedor de Plantillas: `docker compose -f compose.integracion.yaml stop usuarios-roles-api`. Plantillas sigue leyendo con el JWKS en caché (200) y `/readyz` sigue en 200. Si además se reinicia Plantillas, la lectura responde `503 application/problem+json` hasta que Usuarios vuelve.
+### Auditoría caída: nada se pierde
+
+```bash
+docker compose -f compose.integracion.yaml stop auditoria-api
+# editar la plantilla en https://localhost:5101: se guarda igual
+docker compose -f compose.integracion.yaml exec -T plantillas-db psql -U plantillas -c \
+  "SELECT evento->>'event_type' AS evento, estado, intentos FROM eventos_pendientes"
+docker compose -f compose.integracion.yaml start auditoria-api
+# esperar unos segundos, pulsar «Actualizar» en el listado y repetir la consulta
+```
+
+**Resultado esperado:** la edición responde 200 con Auditoría detenida y la tabla muestra su evento `plantilla.actualizada` en estado `pendiente`. Al levantar Auditoría, Plantillas lo reenvía sola (o con la siguiente petición del usuario) y la tabla queda vacía.
+
+### Usuarios caído
+
+`docker compose -f compose.integracion.yaml stop usuarios-roles-api`. Plantillas sigue leyendo con el JWKS en caché (200) y `/readyz` sigue en 200. Si además se reinicia Plantillas, la lectura responde `503 application/problem+json` hasta que Usuarios vuelve.
 
 ## 6. Usuario sin permiso
 

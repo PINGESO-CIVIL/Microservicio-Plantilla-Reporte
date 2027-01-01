@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/example/microservicio-plantilla-reporte/internal/api"
+	"github.com/example/microservicio-plantilla-reporte/internal/auditoria"
 	"github.com/example/microservicio-plantilla-reporte/internal/plantilla"
 )
 
@@ -45,7 +46,7 @@ func (r *MockRepository) create(id, owner string, in CreateRequest, now time.Tim
 	return out
 }
 
-func (r *MockRepository) Create(_ context.Context, owner string, in CreateRequest, _ string) (Response, error) {
+func (r *MockRepository) Create(_ context.Context, owner string, in CreateRequest, _ string, _ plantilla.Evento) (Response, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.create(api.NewUUID(), owner, in, time.Now().UTC()), nil
@@ -93,7 +94,7 @@ func (r *MockRepository) List(_ context.Context, owner string, all bool, page, l
 	return selected, total, nil
 }
 
-func (r *MockRepository) Update(_ context.Context, owner string, all bool, id string, in UpdateRequest, _ string) (Response, error) {
+func (r *MockRepository) Update(_ context.Context, owner string, all bool, id string, in UpdateRequest, _ string, _ plantilla.Evento) (Response, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	d, err := r.accessible(owner, all, id)
@@ -111,17 +112,17 @@ func (r *MockRepository) Update(_ context.Context, owner string, all bool, id st
 	return d.current, nil
 }
 
-func (r *MockRepository) Delete(_ context.Context, owner string, all bool, id string) (int, error) {
+func (r *MockRepository) Delete(_ context.Context, owner string, all bool, id string, _ plantilla.Evento) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	d, err := r.accessible(owner, all, id)
-	if err != nil {
-		return 0, err
+	if _, err := r.accessible(owner, all, id); err != nil {
+		return err
 	}
-	version := d.current.VersionActual
 	delete(r.data, id)
-	return version, nil
+	return nil
 }
+
+func (r *MockRepository) GuardarEvento(context.Context, string, auditoria.Event) error { return nil }
 
 func (r *MockRepository) Versions(_ context.Context, owner string, all bool, id string, page, limit int) ([]VersionResponse, int64, error) {
 	r.mu.Lock()

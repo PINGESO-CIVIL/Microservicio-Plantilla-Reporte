@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Plantillas de reporte", "version": "1.0.0", "description": "Plantillas de Reporte no guarda auditoría propia: es productor de eventos hacia el microservicio externo MS Auditoría (`AUDITORIA_URL`), en un solo sentido. El envío es asíncrono, con timeout y sin reintentos, y un fallo de Auditoría nunca altera la respuesta de esta API. Los eventos que se emiten están descritos en `webhooks.eventoAuditoria` y en `x-eventos-auditoria` de cada operación." },
+  "info": { "title": "Plantillas de reporte", "version": "1.0.0", "description": "Plantillas de Reporte no guarda auditoría propia: es productor de eventos hacia el microservicio externo MS Auditoría (`AUDITORIA_URL`), en un solo sentido. El envío es asíncrono y un fallo de Auditoría nunca altera la respuesta de esta API: el evento queda guardado y se reenvía hasta que Auditoría lo acepta. Los eventos que se emiten están descritos en `webhooks.eventoAuditoria` y en `x-eventos-auditoria` de cada operación." },
   "tags": [{ "name": "Plantillas" }, { "name": "Versiones" }, { "name": "Operación" }, { "name": "Auditoría (externo)" }],
   "security": [{ "Bearer": [] }, { "Sesion": [] }],
   "paths": {
@@ -38,11 +38,11 @@
         "operationId": "enviarEventoAuditoria",
         "tags": ["Auditoría (externo)"],
         "summary": "Evento que Plantillas envía a MS Auditoría",
-        "description": "Plantillas es el cliente: hace `POST {AUDITORIA_URL}/api/v1/events` tras confirmar una escritura. Reenvía el Bearer del usuario que originó la petición (que debe tener el permiso `auditoria:operar`) y su `X-Request-Id`. El envío es asíncrono, con timeout `AUDITORIA_TIMEOUT` (5 s por defecto, máximo 30 s) y sin reintentos; si Auditoría responde con error, no contesta o hay demasiados envíos pendientes, el evento se pierde, se registra un `warn` en el log y la operación sobre la plantilla no se ve afectada. Las reproducciones idempotentes (mismo `Idempotency-Key`) no vuelven a emitir el evento. El contrato del receptor pertenece a Auditoría; aquí solo se describe lo que Plantillas envía.",
+        "description": "Plantillas es el cliente: hace `POST {AUDITORIA_URL}/api/v1/events` tras confirmar una escritura. Reenvía el Bearer del usuario que originó la petición (que debe tener el permiso `auditoria:operar`) y su `X-Request-Id`. El evento se guarda en la misma transacción que la escritura y se envía en segundo plano, con timeout `AUDITORIA_TIMEOUT` (5 s por defecto, máximo 30 s). Si Auditoría falla o no contesta, la operación sobre la plantilla no se ve afectada: el envío se reintenta hasta 5 veces con espera creciente y, si sigue fallando, sale con la próxima escritura o listado del mismo usuario. Si no se sabe si un envío llegó, antes de repetirlo se consulta `GET /api/v1/events` (permiso `auditoria:consultar`). Las reproducciones idempotentes (mismo `Idempotency-Key`) no vuelven a emitir el evento. El contrato del receptor pertenece a Auditoría; aquí solo se describe lo que Plantillas envía.",
         "security": [{ "Bearer": [] }],
-        "parameters": [{ "name": "X-Request-Id", "in": "header", "required": true, "description": "El mismo UUID del campo `request_id` y de la petición original.", "schema": { "$ref": "#/components/schemas/UUID" } }],
+        "parameters": [{ "name": "X-Request-Id", "in": "header", "required": true, "description": "El mismo UUID del campo `request_id` y de la petición original.", "schema": { "$ref": "#/components/schemas/UUID" } }, { "name": "Idempotency-Key", "in": "header", "required": false, "description": "Identificador del evento. Plantillas siempre la envía y la repite en todos los reenvíos del mismo evento.", "schema": { "$ref": "#/components/schemas/UUID" } }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventoAuditoria" } } } },
-        "responses": { "2XX": { "description": "Evento aceptado. Plantillas ignora el cuerpo." }, "default": { "description": "Cualquier otro resultado se registra como `warn` y el evento no se reenvía." } }
+        "responses": { "2XX": { "description": "Evento aceptado. Plantillas ignora el cuerpo." }, "default": { "description": "El resultado se registra en el log y el evento sigue pendiente. Con 400, 413 o 422 queda rechazado, para revisión, y no se reenvía." } }
       }
     }
   },

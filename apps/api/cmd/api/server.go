@@ -47,10 +47,10 @@ func main() {
 	repo := plantilla.NewPostgresRepository(pool)
 	verifier := auth.NewJWT(cfg.JWKSURL, cfg.Issuer, cfg.Audience).
 		WithOutboundLog(logger.With("servicio", "plantillas-reporte", "version", cfg.Version))
-	audit := auditoria.NewClient(cfg.AuditoriaURL, cfg.AuditoriaTimeout, logger)
+	audit := auditoria.NewClient(cfg.AuditoriaURL, cfg.AuditoriaTimeout, repo, logger)
 	router := httpapi.NewRouter(verifier, plantilla.NewHandler(plantilla.NewService(repo).WithAuditor(audit)), ready, cfg.Environment == "dev")
 	err = serve(cfg.HTTPAddr, httpapi.Observability(router, logger, cfg.Version))
-	// Entrega los eventos pendientes antes de salir; cada envío ya está acotado por el timeout.
+	// Espera los envíos en curso antes de salir. Lo que falte queda guardado en PostgreSQL.
 	drain, cancel := context.WithTimeout(context.Background(), cfg.AuditoriaTimeout+time.Second)
 	_ = audit.Close(drain)
 	cancel()

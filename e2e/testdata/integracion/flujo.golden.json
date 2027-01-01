@@ -59,7 +59,8 @@
   },
   "falla_auditoria_detenida": {
     "actualizacion": 200,
-    "respuesta_acotada": true
+    "respuesta_acotada": true,
+    "eventos_tras_recuperacion": 1
   },
   "falla_usuarios_detenido": {
     "plantillas_lectura_con_jwks_en_cache": 200,
@@ -73,6 +74,10 @@
   "estado_final": {
     "reporte_tras_recuperacion": 200,
     "plantillas_totales": 1,
-    "version_actual": 2
+    "version_actual": 2,
+    "eventos_en_auditoria": {
+      "creada": 1,
+      "actualizada": 1
+    }
   }
 }

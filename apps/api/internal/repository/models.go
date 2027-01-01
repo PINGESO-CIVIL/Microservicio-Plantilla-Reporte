@@ -8,6 +8,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type EventosPendientes struct {
+	ID             pgtype.UUID
+	ActorID        pgtype.UUID
+	Evento         []byte
+	Estado         string
+	Incierto       bool
+	Intentos       int32
+	ReservadoHasta pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+}
+
 type IdempotenciaPlantillas struct {
 	ActorID       pgtype.UUID
 	Operacion     string

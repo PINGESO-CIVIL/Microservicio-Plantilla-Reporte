@@ -28,9 +28,9 @@ var _ Repository = (*PostgresRepository)(nil)
 
 var snapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 
-func (r *PostgresRepository) Create(ctx context.Context, owner string, in CreateRequest, key string) (Response, error) {
+func (r *PostgresRepository) Create(ctx context.Context, owner string, in CreateRequest, key string, ev Evento) (Response, error) {
 	actor := uuid(owner)
-	return r.write(ctx, actor, "crear", key, in, func(queries *q.Queries) (Response, error) {
+	return r.write(ctx, actor, "crear", key, in, ev, func(queries *q.Queries) (Response, error) {
 		p, err := queries.InsertPlantilla(ctx, q.InsertPlantillaParams{ID: uuid(api.NewUUID()), PropietarioID: actor})
 		if err != nil {
 			return Response{}, err
@@ -69,14 +69,14 @@ func (r *PostgresRepository) List(ctx context.Context, owner string, all bool, p
 	return out, total, err
 }
 
-func (r *PostgresRepository) Update(ctx context.Context, owner string, all bool, id string, in UpdateRequest, key string) (Response, error) {
+func (r *PostgresRepository) Update(ctx context.Context, owner string, all bool, id string, in UpdateRequest, key string, ev Evento) (Response, error) {
 	actor, target := uuid(owner), uuid(id)
 	intent := struct {
 		ID    string
 		Admin bool
 		UpdateRequest
 	}{id, all, in}
-	return r.write(ctx, actor, "actualizar", key, intent, func(queries *q.Queries) (Response, error) {
+	return r.write(ctx, actor, "actualizar", key, intent, ev, func(queries *q.Queries) (Response, error) {
 		p, err := queries.AdvanceVersion(ctx, q.AdvanceVersionParams{
 			ID: target, ActorID: actor, VerTodas: all, VersionEsperada: int32(in.VersionEsperada),
 		})
@@ -94,12 +94,16 @@ func (r *PostgresRepository) Update(ctx context.Context, owner string, all bool,
 	})
 }
 
-func (r *PostgresRepository) Delete(ctx context.Context, owner string, all bool, id string) (int, error) {
-	p, err := r.query.SoftDelete(ctx, q.SoftDeleteParams{ID: uuid(id), ActorID: uuid(owner), VerTodas: all})
-	if err != nil {
-		return 0, missing(err)
-	}
-	return int(p.VersionActual), nil
+func (r *PostgresRepository) Delete(ctx context.Context, owner string, all bool, id string, ev Evento) error {
+	actor := uuid(owner)
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		queries := r.query.WithTx(tx)
+		p, err := queries.SoftDelete(ctx, q.SoftDeleteParams{ID: uuid(id), ActorID: actor, VerTodas: all})
+		if err != nil {
+			return missing(err)
+		}
+		return guardarEvento(ctx, queries, actor, ev(id, int(p.VersionActual)))
+	})
 }
 
 func (r *PostgresRepository) Versions(ctx context.Context, owner string, all bool, id string, page, limit int) (out []VersionResponse, total int64, err error) {
