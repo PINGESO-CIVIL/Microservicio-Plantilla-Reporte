@@ -38,6 +38,13 @@ fi
 # Es una llave efímera de prueba (no se versiona); en Linux openssl la crea con 600.
 chmod 644 .secretos/jwt.pem
 
+# Certificado de prueba del frontend HTTPS (MSYS_NO_PATHCONV evita que Git Bash altere /CN=).
+if [[ ! -s .secretos/web-key.pem ]]; then
+  MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -sha256 -days 30 -nodes \
+    -keyout .secretos/web-key.pem -out .secretos/web-cert.pem \
+    -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' 2>/dev/null
+fi
+
 if [[ "$PLANTILLAS_VERSION" == local ]]; then
   docker build -q -t ghcr.io/pingeso-civil/plantillas-api:local apps/api >/dev/null
   docker build -q -t ghcr.io/pingeso-civil/plantillas-migrate:local -f db/migrate.Dockerfile . >/dev/null

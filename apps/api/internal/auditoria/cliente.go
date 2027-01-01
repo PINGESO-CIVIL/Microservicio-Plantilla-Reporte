@@ -17,6 +17,7 @@ import (
 
 	"github.com/example/microservicio-plantilla-reporte/internal/api"
 	"github.com/example/microservicio-plantilla-reporte/internal/auth"
+	"github.com/example/microservicio-plantilla-reporte/internal/saliente"
 )
 
 const (
@@ -59,6 +60,8 @@ func NewClient(baseURL string, timeout time.Duration, log *slog.Logger) *Client 
 		timeout:  timeout,
 		http: &http.Client{
 			Timeout: timeout,
+			// Cada envío queda registrado como llamada saliente (destino, ruta, estado, duración).
+			Transport: &saliente.Transport{Destino: "auditoria", Log: log.With("servicio", "plantillas-reporte")},
 			// Un redirect reenviaría el Bearer a otro destino.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
@@ -109,7 +112,7 @@ func (c *Client) send(e Event, token string) {
 		return
 	}
 	// El contexto de la petición original ya terminó: el envío tiene su propio plazo.
-	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	ctx, cancel := context.WithTimeout(api.WithRequestID(context.Background(), e.RequestID), c.timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -117,6 +120,12 @@ func (c *Client) send(e Event, token string) {
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// Identifica el evento ante el receptor. No se reintenta: el contrato de Auditoría
+	// todavía no declara que deduplique por esta clave.
+	req.Header.Set("Idempotency-Key", api.NewUUID())
+	// Con esa cabecera net/http repetiría el POST por su cuenta si se corta la conexión.
+	// Sin GetBody no puede hacerlo.
+	req.GetBody = nil
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

@@ -12,6 +12,10 @@
 # Preparación, una sola vez (la llave firma los JWT de Usuarios y no se sube a Git):
 #   mkdir -p .secretos
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out .secretos/jwt.pem
+#   chmod 644 .secretos/jwt.pem   # Usuarios la lee con un usuario que no es root
+#   openssl req -x509 -newkey rsa:2048 -sha256 -days 30 -nodes -keyout .secretos/web-key.pem \
+#     -out .secretos/web-cert.pem -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost'
+# (en Git Bash, antepone MSYS_NO_PATHCONV=1 a openssl req)
 #
 # Levantar:  docker compose -f compose.integracion.yaml up -d
 # Sembrar:   python3 e2e/integracion.py seed
@@ -68,7 +72,7 @@ services:
       # test: login real con las cuentas de prueba del proveedor y sin POST /api/dev/tokens.
       API_ENV: test
       DATABASE_URL: postgres://usuarios_roles:${INTEGRACION_DB_PASSWORD:-integracion-local}@usuarios-roles-db:5432/usuarios_roles?sslmode=disable
-      FRONTEND_URL: http://localhost:5101
+      FRONTEND_URL: https://localhost:${PLANTILLAS_WEB_PORT:-5101}
       TZ: UTC
       JWT_EMISOR: pingeso-identidad
       JWT_AUDIENCIA: pingeso
@@ -132,11 +136,20 @@ services:
         # El nginx del frontend propio resuelve la API como "backend".
         aliases: [backend]
 
+  # HTTPS con el proxy de sesión: el modo HTTP no permite iniciar sesión desde el navegador
+  # (ver apps/web/README.md). Usa un certificado de prueba de .secretos/.
   plantillas-web:
     build: ./apps/web
+    environment:
+      NGINX_ENVSUBST_FILTER: "^USUARIOS_UPSTREAM$$"
+      USUARIOS_UPSTREAM: http://usuarios-roles-api:8080
+    volumes:
+      - ./apps/web/nginx.session.conf.template:/etc/nginx/templates/session.conf.template:ro
+      - ./.secretos/web-cert.pem:/etc/nginx/tls/cert.pem:ro
+      - ./.secretos/web-key.pem:/etc/nginx/tls/key.pem:ro
     ports:
-      - "127.0.0.1:${PLANTILLAS_WEB_PORT:-5101}:80"
-    depends_on: [plantillas-api]
+      - "127.0.0.1:${PLANTILLAS_WEB_PORT:-5101}:443"
+    depends_on: [plantillas-api, usuarios-roles-api]
     networks: [servicios]
 
   # ── Reportes (G1): consume Plantillas por PLANTILLAS_URL ─────────────────────────────

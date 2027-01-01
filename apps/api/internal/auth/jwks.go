@@ -23,6 +23,15 @@ import (
 var ErrInvalidToken = errors.New("token inválido")
 var ErrIdentityUnavailable = errors.New("proveedor de identidad no disponible")
 
+// errTransient marca las fallas del JWKS que vale la pena reintentar.
+var errTransient = errors.New("falla transitoria del proveedor de identidad")
+
+const (
+	jwksAttempts = 3
+	jwksBackoff  = 200 * time.Millisecond
+	jwksBudget   = 5 * time.Second // plazo total, incluidos los reintentos
+)
+
 type providerClaims struct {
 	jwt.RegisteredClaims
 	Permissions []string `json:"permisos"`
@@ -116,8 +125,8 @@ func (s *keySet) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 
 		// La descarga es compartida por todas las peticiones que esperan en `active`: no puede
 		// depender de la cancelación de quien la inició. Conserva el X-Request-Id del contexto
-		// y queda acotada por el timeout del cliente (5 s).
-		keys, err := s.fetch(context.WithoutCancel(ctx))
+		// y queda acotada por un plazo total de 5 s.
+		keys, err := s.fetchWithRetry(context.WithoutCancel(ctx))
 		s.mu.Lock()
 		s.lastFetch, s.lastFailed = time.Now(), err != nil
 		if err == nil {
@@ -138,6 +147,26 @@ type jsonKey struct {
 	E    string `json:"e"`
 }
 
+// fetchWithRetry reintenta la descarga del JWKS (un GET, idempotente) ante fallas de
+// conexión o respuestas 502, 503 y 504, con espera creciente y sin superar jwksBudget.
+func (s *keySet) fetchWithRetry(ctx context.Context) (map[string]*rsa.PublicKey, error) {
+	ctx, cancel := context.WithTimeout(ctx, jwksBudget)
+	defer cancel()
+	wait := jwksBackoff
+	for attempt := 1; ; attempt++ {
+		keys, err := s.fetch(ctx)
+		if attempt == jwksAttempts || !errors.Is(err, errTransient) {
+			return keys, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(wait):
+			wait *= 2
+		}
+	}
+}
+
 func (s *keySet) fetch(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url, nil)
 	if err != nil {
@@ -149,9 +178,13 @@ func (s *keySet) fetch(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 	}
 	res, err := s.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(errTransient, err)
 	}
 	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return nil, errTransient
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, ErrIdentityUnavailable
 	}

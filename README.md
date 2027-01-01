@@ -41,7 +41,7 @@ Para consumir desde npm, agrega `@pingeso-civil:registry=https://npm.pkg.github.
 
 ### Entorno integrado (Hito 3)
 
-[`compose.integracion.yaml`](compose.integracion.yaml) levanta Usuarios y Roles, Plantillas y Reportes desde sus imágenes publicadas, cada uno con su base y sus migraciones. Los datos de prueba se siembran por las APIs de cada dueño.
+[`compose.integracion.yaml`](compose.integracion.yaml) levanta Usuarios y Roles, Plantillas, Reportes, Gestor de Información y Auditoría, cada uno con su base y sus migraciones. Usa imágenes publicadas en GHCR; las que otro grupo aún no publica se construyen desde su release con `scripts/e2e-integracion.sh`. El frontend queda en https://localhost:5101. Los datos de prueba se siembran por las APIs de cada dueño.
 
 ```sh
 python3 -m pip install -r e2e/requirements-integracion.txt
