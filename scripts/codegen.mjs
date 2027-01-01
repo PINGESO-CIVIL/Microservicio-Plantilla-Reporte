@@ -1,5 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { load } from "js-yaml";
 import openapiTS, { astToString } from "openapi-typescript";
+import { goClient } from "./cliente-go.mjs";
 
 const url = new URL("../contracts/openapi.yaml", import.meta.url);
 const contractText = await readFile(url, "utf8");
@@ -51,3 +53,10 @@ export function usuariosEndpoint<P extends keyof paths>(path: P, method: Method<
   return { path, method: method.toUpperCase() };
 }
 `);
+
+// Cliente Go de Auditoría, solo con las operaciones que usa Plantillas.
+const auditoria = "contracts/externos/auditoria.yaml";
+const auditoriaSpec = load(await readFile(new URL("../" + auditoria, import.meta.url), "utf8"));
+await writeFile(new URL("../apps/api/internal/auditoria/contrato.gen.go", import.meta.url), goClient(auditoriaSpec, {
+  packageName: "auditoria", source: auditoria, operations: ["ingestEventLegacy", "listEventsLegacy"],
+}));

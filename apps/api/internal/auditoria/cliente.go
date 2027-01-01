@@ -2,16 +2,16 @@
 //
 // Plantillas de Reporte es sólo productor (DAS §2): no guarda auditoría propia
 // y un fallo de Auditoría nunca revierte ni bloquea una operación de negocio.
+//
+// Los tipos y las peticiones (contrato.gen.go) se generan desde el contrato de
+// Auditoría con `pnpm codegen`.
 package auditoria
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,39 +25,29 @@ const (
 	Service = "plantilla-reporte"
 	Source  = "plantillas-service"
 
-	eventsPath = "/api/v1/events"
 	// maxPending acota los envíos simultáneos: si Auditoría se cae, no se acumulan goroutines sin límite.
 	maxPending = 128
 )
 
 // Event es el cuerpo de POST /api/v1/events. Metadata debe ser pequeña:
 // sólo identificadores, nunca el contenido de la plantilla.
-type Event struct {
-	Timestamp string         `json:"timestamp"`
-	Level     string         `json:"level"`
-	Service   string         `json:"service"`
-	EventType string         `json:"event_type"`
-	Message   string         `json:"message"`
-	RequestID string         `json:"request_id,omitempty"`
-	Source    string         `json:"source"`
-	Metadata  map[string]any `json:"metadata,omitempty"`
-}
+type Event = LegacyEventRequest
 
 type Client struct {
-	endpoint string
-	timeout  time.Duration
-	http     *http.Client
-	log      *slog.Logger
-	slots    chan struct{}
-	wg       sync.WaitGroup
-	now      func() time.Time
+	url     string
+	timeout time.Duration
+	http    *http.Client
+	log     *slog.Logger
+	slots   chan struct{}
+	wg      sync.WaitGroup
+	now     func() time.Time
 }
 
 // NewClient apunta a la URL base de Auditoría (AUDITORIA_URL) con un timeout explícito por envío.
 func NewClient(baseURL string, timeout time.Duration, log *slog.Logger) *Client {
 	return &Client{
-		endpoint: strings.TrimRight(baseURL, "/") + eventsPath,
-		timeout:  timeout,
+		url:     baseURL,
+		timeout: timeout,
 		http: &http.Client{
 			Timeout: timeout,
 			// Cada envío queda registrado como llamada saliente (destino, ruta, estado, duración).
@@ -78,7 +68,7 @@ func (c *Client) Registrar(ctx context.Context, e Event) {
 		e.Timestamp = c.now().UTC().Format(time.RFC3339)
 	}
 	if e.Level == "" {
-		e.Level = "info"
+		e.Level = LogLevelInfo
 	}
 	if e.Service == "" {
 		e.Service = Service
@@ -106,20 +96,14 @@ func (c *Client) Registrar(ctx context.Context, e Event) {
 }
 
 func (c *Client) send(e Event, token string) {
-	body, err := json.Marshal(e)
-	if err != nil {
-		c.log.Error("evento de auditoría no serializable", "event_type", e.EventType, "request_id", e.RequestID)
-		return
-	}
 	// El contexto de la petición original ya terminó: el envío tiene su propio plazo.
 	ctx, cancel := context.WithTimeout(api.WithRequestID(context.Background(), e.RequestID), c.timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
+	req, err := NewIngestEventLegacyRequest(ctx, c.url, e)
 	if err != nil {
-		c.log.Error("AUDITORIA_URL no permite crear la petición", "event_type", e.EventType)
+		c.log.Error("el evento o AUDITORIA_URL no permiten crear la petición", "event_type", e.EventType, "request_id", e.RequestID)
 		return
 	}
-	req.Header.Set("Content-Type", "application/json")
 	// Identifica el evento ante el receptor. No se reintenta: el contrato de Auditoría
 	// todavía no declara que deduplique por esta clave.
 	req.Header.Set("Idempotency-Key", api.NewUUID())

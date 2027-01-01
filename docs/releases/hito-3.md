@@ -10,6 +10,7 @@ envía sus eventos a Auditoría. Lo verifica un E2E que recorre los cinco servic
 - Microcomponentes publicados como `@pingeso-civil/plantillas-ui` 0.3.0 en GitHub Packages.
 - `compose.integracion.yaml`: Usuarios, Plantillas, Reportes, Gestor de Información y Auditoría, cada uno con su base y sus migraciones.
 - Auditoría externa: Plantillas deja de guardar auditoría propia y envía eventos a MS Auditoría (`AUDITORIA_URL`) sin bloquear la operación.
+- Cliente Go de Auditoría generado desde su contrato (`pnpm codegen`).
 - El JWKS de Usuarios se reintenta ante fallas transitorias y el frontend del entorno integrado permite iniciar sesión (HTTPS).
 - E2E integrado (`scripts/e2e-integracion.sh`) con golden en `e2e/testdata/integracion/`: login real, escritura idempotente, reporte PDF por Reportes, trazabilidad por `X-Request-Id` en los tres servicios, usuario sin permiso, Plantillas caído y lento, Usuarios caído con y sin JWKS en caché, y validación de respuestas contra los contratos.
 - Logs de llamadas salientes con `servicio_destino`, `ruta`, `estado` y `duracion_ms`. Se acepta el `X-Request-Id` del llamador.

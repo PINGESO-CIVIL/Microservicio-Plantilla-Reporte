@@ -3,5 +3,5 @@
   "private": true,
   "packageManager": "pnpm@10.13.1",
   "scripts": { "codegen": "node scripts/codegen.mjs" },
-  "devDependencies": { "openapi-typescript": "7.8.0" }
+  "devDependencies": { "js-yaml": "4.3.2", "openapi-typescript": "7.8.0" }
 }

@@ -14,6 +14,12 @@ El contrato de lo que se envía está en [`contracts/openapi.yaml`](../contracts
 | `AUDITORIA_URL` | `http://host.docker.internal:5180` | URL base de MS Auditoría. Obligatoria. HTTPS fuera de `dev`. En una red Compose compartida, usar el alias y puerto internos. |
 | `AUDITORIA_TIMEOUT` | `5s` | Plazo de cada envío (máximo 30 s). |
 
+## Cliente generado
+
+Los tipos y las peticiones están en `internal/auditoria/contrato.gen.go`. Se generan desde
+[`contracts/externos/auditoria.yaml`](../contracts/externos/auditoria.yaml) con `pnpm codegen` y no se editan a mano.
+`cliente.go` agrega lo que no es parte del contrato: JWT, `X-Request-Id`, `Idempotency-Key` y plazos.
+
 ## Qué se envía
 
 `POST {AUDITORIA_URL}/api/v1/events` con `Authorization: Bearer <token del usuario>` (requiere el permiso

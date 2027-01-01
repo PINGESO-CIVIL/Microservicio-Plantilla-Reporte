@@ -17,8 +17,9 @@ Verificación del 17/12/2026: el contenido es idéntico al asset `openapi.yaml` 
 | Contrato | Cliente | Cómo se genera |
 | --- | --- | --- |
 | `usuarios-roles.yaml` | `apps/web/src/types/usuarios-roles.gen.ts` | `pnpm codegen` (`scripts/codegen.mjs`), marcado `DO NOT EDIT`; el job `calidad` falla si difiere |
+| `auditoria.yaml` | `apps/api/internal/auditoria/contrato.gen.go` | `pnpm codegen` (`scripts/cliente-go.mjs`), marcado `DO NOT EDIT`; el job `calidad` falla si difiere |
 
-El cliente de Auditoría (`internal/auditoria`) solo usa `POST /api/v1/events`; el E2E integrado valida la respuesta real de `GET /api/v1/events` contra `auditoria.yaml`.
+El cliente de Auditoría solo incluye las operaciones que usa Plantillas: `POST` y `GET /api/v1/events`. El E2E integrado valida la respuesta real de `GET /api/v1/events` contra `auditoria.yaml`.
 
 La API Go no tiene un cliente generado de Usuarios: solo descarga el JWKS (`internal/auth/jwks.go`),
 cuyo formato se valida contra este contrato en el E2E integrado (`e2e/integracion.py`).
