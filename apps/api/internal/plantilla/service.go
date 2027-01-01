@@ -19,14 +19,14 @@ const (
 	EventConflictoVersion = "plantilla.conflicto_version"
 )
 
-// Auditor recibe los eventos de negocio. Lo implementa auditoria.Client.
+// Auditor entrega a Auditoría los eventos que el repositorio dejó guardados. Lo implementa auditoria.Client.
 type Auditor interface {
-	Registrar(context.Context, auditoria.Event)
+	Entregar(ctx context.Context, actor string)
 }
 
 type noopAuditor struct{}
 
-func (noopAuditor) Registrar(context.Context, auditoria.Event) {}
+func (noopAuditor) Entregar(context.Context, string) {}
 
 type Service struct {
 	repo  Repository
@@ -43,13 +43,14 @@ func (s *Service) WithAuditor(a Auditor) *Service {
 	return s
 }
 
-// emit informa sólo identificadores (plantilla, versión y actor), nunca el contenido.
-func (s *Service) emit(ctx context.Context, level, eventType, message, actor, plantillaID string, version int) {
-	s.audit.Registrar(ctx, auditoria.Event{
-		Level: level, EventType: eventType, Message: message,
-		Metadata: map[string]any{"plantilla_id": plantillaID, "version": version, "actor_id": actor},
-	})
+// evento informa sólo identificadores (plantilla, versión y actor), nunca el contenido.
+func evento(ctx context.Context, level auditoria.LogLevel, eventType, message, actor string) Evento {
+	return func(plantillaID string, version int) auditoria.Event {
+		return auditoria.NewEvent(ctx, level, eventType, message,
+			map[string]any{"plantilla_id": plantillaID, "version": version, "actor_id": actor})
+	}
 }
+
 func validate(name string, content map[string]any) error {
 	if name != strings.TrimSpace(name) || name == "" || utf8.RuneCountInString(name) > 150 {
 		return fmt.Errorf("%w: nombre debe tener de 1 a 150 caracteres sin espacios en los extremos", ErrValidation)
@@ -66,14 +67,16 @@ func (s *Service) Create(ctx context.Context, user string, in CreateRequest, key
 	if utf8.RuneCountInString(in.Descripcion) > 1000 {
 		return Response{}, fmt.Errorf("%w: descripcion supera 1000 caracteres", ErrValidation)
 	}
-	ctx, replayed := trackReplay(ctx)
-	out, err := s.repo.Create(ctx, user, in, key)
-	if err == nil && !replayed.Load() {
-		s.emit(ctx, "info", EventCreada, "Se creó la plantilla", user, out.ID, out.VersionActual)
+	out, err := s.repo.Create(ctx, user, in, key,
+		evento(ctx, auditoria.LogLevelInfo, EventCreada, "Se creó la plantilla", user))
+	if err == nil {
+		s.audit.Entregar(ctx, user)
 	}
 	return out, err
 }
 func (s *Service) List(ctx context.Context, user string, all bool, p, l int) ([]Response, int64, error) {
+	// Abrir el listado trae un JWT vigente: aprovecha de enviar lo que quedó pendiente.
+	s.audit.Entregar(ctx, user)
 	return s.repo.List(ctx, user, all, p, l)
 }
 func (s *Service) Get(ctx context.Context, user string, all bool, id string) (Response, error) {
@@ -92,24 +95,26 @@ func (s *Service) Update(ctx context.Context, user string, all bool, id string, 
 	if utf8.RuneCountInString(in.Descripcion) > 1000 {
 		return Response{}, fmt.Errorf("%w: descripcion supera 1000 caracteres", ErrValidation)
 	}
-	ctx, replayed := trackReplay(ctx)
-	out, err := s.repo.Update(ctx, user, all, id, in, key)
-	switch {
-	case err == nil && !replayed.Load():
-		s.emit(ctx, "info", EventActualizada, "Se creó una nueva versión inmutable de la plantilla", user, out.ID, out.VersionActual)
-	case errors.Is(err, ErrConflict):
+	out, err := s.repo.Update(ctx, user, all, id, in, key,
+		evento(ctx, auditoria.LogLevelInfo, EventActualizada, "Se creó una nueva versión inmutable de la plantilla", user))
+	if errors.Is(err, ErrConflict) {
+		// El rechazo no deja ninguna escritura, así que su evento se guarda aparte.
 		// version = la versión que el cliente esperaba y no coincidió.
-		s.emit(ctx, "warn", EventConflictoVersion, "La versión esperada no coincide con la vigente", user, id, in.VersionEsperada)
+		conflicto := evento(ctx, auditoria.LogLevelWarn, EventConflictoVersion, "La versión esperada no coincide con la vigente", user)
+		err = errors.Join(err, s.repo.GuardarEvento(ctx, user, conflicto(id, in.VersionEsperada)))
+	}
+	if err == nil || errors.Is(err, ErrConflict) {
+		s.audit.Entregar(ctx, user)
 	}
 	return out, err
 }
 func (s *Service) Delete(ctx context.Context, user string, all bool, id string) error {
-	version, err := s.repo.Delete(ctx, user, all, id)
-	if err != nil {
-		return err
+	err := s.repo.Delete(ctx, user, all, id,
+		evento(ctx, auditoria.LogLevelInfo, EventEliminada, "Se dio de baja la plantilla", user))
+	if err == nil {
+		s.audit.Entregar(ctx, user)
 	}
-	s.emit(ctx, "info", EventEliminada, "Se dio de baja la plantilla", user, id, version)
-	return nil
+	return err
 }
 func (s *Service) Versions(ctx context.Context, user string, all bool, id string, p, l int) ([]VersionResponse, int64, error) {
 	return s.repo.Versions(ctx, user, all, id, p, l)

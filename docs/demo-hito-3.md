@@ -87,6 +87,14 @@ done
 
 **Resultado esperado:** el mismo `request_id` en los tres servicios: Reportes (`POST /api/reportes`), Plantillas (`GET /api/v1/plantillas/{id}` y su `llamada saliente` a `usuarios-roles`, con `ruta`, `estado` y `duracion_ms`) y Usuarios (`GET /.well-known/jwks.json`).
 
+Auditoría escribe en su log la huella `sha256:` del identificador, pero el evento conserva el original. Para
+mostrar que la traza llega hasta ahí, busca el `request_id` de la creación en la respuesta de:
+
+```bash
+curl -s "localhost:5180/api/v1/events?service=plantilla-reporte&event_type=plantilla.creada" \
+  -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
+```
+
 ## 5. Detener un proveedor durante la operación
 
 ```bash
@@ -97,7 +105,22 @@ docker compose -f compose.integracion.yaml start plantillas-api
 
 **Resultado esperado:** con Plantillas detenido, Reportes responde `502 application/problem+json` en menos de 9 s, sin colgarse ni generar un PDF a medias. Al levantarlo, el mismo `curl` vuelve a `200` y Plantillas sigue con una sola plantilla en versión 1.
 
-Variante del proveedor de Plantillas: `docker compose -f compose.integracion.yaml stop usuarios-roles-api`. Plantillas sigue leyendo con el JWKS en caché (200) y `/readyz` sigue en 200. Si además se reinicia Plantillas, la lectura responde `503 application/problem+json` hasta que Usuarios vuelve.
+### Auditoría caída: nada se pierde
+
+```bash
+docker compose -f compose.integracion.yaml stop auditoria-api
+# editar la plantilla en https://localhost:5101: se guarda igual
+docker compose -f compose.integracion.yaml exec -T plantillas-db psql -U plantillas -c \
+  "SELECT evento->>'event_type' AS evento, estado, intentos FROM eventos_pendientes"
+docker compose -f compose.integracion.yaml start auditoria-api
+# esperar unos segundos, pulsar «Actualizar» en el listado y repetir la consulta
+```
+
+**Resultado esperado:** la edición responde 200 con Auditoría detenida y la tabla muestra su evento `plantilla.actualizada` en estado `pendiente`. Al levantar Auditoría, Plantillas lo reenvía sola (o con la siguiente petición del usuario) y la tabla queda vacía.
+
+### Usuarios caído
+
+`docker compose -f compose.integracion.yaml stop usuarios-roles-api`. Plantillas sigue leyendo con el JWKS en caché (200) y `/readyz` sigue en 200. Si además se reinicia Plantillas, la lectura responde `503 application/problem+json` hasta que Usuarios vuelve.
 
 ## 6. Usuario sin permiso
 

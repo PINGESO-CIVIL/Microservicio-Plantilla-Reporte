@@ -247,12 +247,12 @@ def outbound_seen(request_id):
                for line in json_lines(logs("plantillas-api")))
 
 
-def audit_events(token, event_type, request_id=None):
-    """Eventos de Plantillas en Auditoría. Espera la entrega asíncrona (hasta 10 s)."""
+def audit_events(token, event_type, request_id=None, seconds=10):
+    """Eventos de Plantillas en Auditoría. Espera la entrega asíncrona hasta `seconds`."""
     query = f"/api/v1/events?service=plantilla-reporte&event_type={event_type}&limit=100"
     if request_id:
         query += f"&request_id={request_id}"
-    until, count = time.monotonic() + 10, -1
+    until, count = time.monotonic() + seconds, -1
     while time.monotonic() < until:
         code, _, data, _ = request(AUDITORIA, "GET", query, bearer=token)
         if code == 200:
@@ -358,7 +358,8 @@ def e2e():
         compose("unpause", "plantillas-api")
     result["falla_plantillas_lento"] = {**problem(code, headers, data), "respuesta_acotada": 0 < ms < 12000}
 
-    # 6b. Auditoría detenida: la escritura en Plantillas no se bloquea ni se revierte.
+    # 6b. Auditoría detenida: la escritura en Plantillas no se bloquea ni se revierte. Su evento
+    #     queda guardado y Plantillas lo reenvía sola cuando Auditoría vuelve.
     compose("stop", "auditoria-api")
     try:
         update = {"nombre": PLANTILLA["nombre"], "descripcion": "Actualizada con Auditoría caída",
@@ -369,6 +370,8 @@ def e2e():
     finally:
         compose("start", "auditoria-api")
     wait_ready(AUDITORIA, "Auditoría tras detenerla")
+    result["falla_auditoria_detenida"]["eventos_tras_recuperacion"] = audit_events(
+        token, "plantilla.actualizada", seconds=40)
 
     # 7. Cae el proveedor de Plantillas (Usuarios). Con el JWKS en caché, Plantillas sigue
     #    validando los tokens vigentes; sin caché (Plantillas reiniciado) responde 503
@@ -390,14 +393,17 @@ def e2e():
         compose("start", "usuarios-roles-api")
     wait_ready(USUARIOS, "Usuarios tras detenerlo")
 
-    # 8. Recuperación y estado final explícito: una sola plantilla, versión 1, y el flujo vuelve a funcionar.
+    # 8. Recuperación y estado final explícito: una sola plantilla, un solo evento por escritura,
+    #    y el flujo vuelve a funcionar.
     #    Plantillas reintenta el JWKS como máximo cada 5 s tras una falla, por eso se da un plazo.
     until = time.monotonic() + 20
     while (code := report(token, template_id)[0]) != 200 and time.monotonic() < until:
         time.sleep(2)
     _, detail = expect(PLANTILLAS, "GET", f"/api/v1/plantillas/{template_id}", 200, "plantilla final", bearer=token)
     result["estado_final"] = {"reporte_tras_recuperacion": code, "plantillas_totales": total_templates(token),
-                              "version_actual": as_json(detail)["version_actual"]}
+                              "version_actual": as_json(detail)["version_actual"],
+                              "eventos_en_auditoria": {t: audit_events(token, f"plantilla.{t}")
+                                                       for t in ("creada", "actualizada")}}
 
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     evidence = {"metadatos": {k: os.environ.get(k, "") for k in (

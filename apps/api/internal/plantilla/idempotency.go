@@ -12,9 +12,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func (r *PostgresRepository) write(ctx context.Context, actor pgtype.UUID, action, key string, intent any,
-	mutate func(*q.Queries) (Response, error),
+func (r *PostgresRepository) write(ctx context.Context, actor pgtype.UUID, action, key string, intent any, ev Evento,
+	change func(*q.Queries) (Response, error),
 ) (out Response, err error) {
+	mutate := func(queries *q.Queries) (Response, error) {
+		out, err := change(queries)
+		if err != nil {
+			return out, err
+		}
+		return out, guardarEvento(ctx, queries, actor, ev(out.ID, out.VersionActual))
+	}
 	err = pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		queries := r.query.WithTx(tx)
 		var err error
@@ -56,9 +63,6 @@ func idempotentWrite(ctx context.Context, queries *q.Queries, actor pgtype.UUID,
 		decoder := json.NewDecoder(bytes.NewReader(prior.Respuesta))
 		decoder.UseNumber()
 		err = decoder.Decode(&out)
-		if err == nil {
-			markReplay(ctx)
-		}
 		return out, err
 	}
 	out, err := mutate(queries)
